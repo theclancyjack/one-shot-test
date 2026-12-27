@@ -151,11 +151,9 @@
     cast.forEach(function (m) { m.el.classList.remove('up'); }); dogAt = -1; place(); who(); tags(); $('lot').scrollIntoView();
   };
 
-  /* ---- signature, coffee, email ---- */
+  /* ---- signature, coffee, updates ---- */
   $('by').href = $('home').href = SITE.home; $('coffee').href = SITE.coffee; $('repo').href = SITE.repo;
-  $('mail').hidden = !SITE.kitForm;
-  if (SITE.kitForm) $('mf').action = 'https://app.kit.com/forms/' + encodeURIComponent(SITE.kitForm) + '/subscriptions';
-  $('mf').addEventListener('submit', function (e) { if (!SITE.kitForm) e.preventDefault(); $('ms').textContent = SITE.kitForm ? T.mailOk : T.mailOff; });
+  $('patreon').href = SITE.patreon;
 
   cast.forEach(function (m, i) { if (store.seen[RUNS[i][0]]) m.el.classList.add('up'); });
   new ResizeObserver(function () { place(); watchDog(); }).observe($('lot'));

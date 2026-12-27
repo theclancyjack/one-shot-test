@@ -1,10 +1,10 @@
-# Five machines that sell weather
+# Machines that sell weather
 
 [繁體中文](README.zh-TW.md)
 
-![Five vending machines under striped tarps](docs/og.jpg)
+![Twelve hand-drawn vending machine characters, each with its own weather](docs/og.jpg)
 
-AI models built five weather vending machines from the same short prompt, with one try per machine. Play them and score them before you check which model made each one.
+AI models built twelve weather vending machines from the same short prompt, with one try per machine. Play them and score them before you check which model made each one.
 
 **Play:** https://theclancyjack.github.io/one-shot-test/
 
@@ -38,14 +38,18 @@ Give 0 to 3 points each for first look, idea, feel, sound and details. Take off 
 4. If you're testing a skill, use the same model and settings with and without it.
 5. Run each setup three times and compare the middle result.
 
-## About the five machines
+## About the machines
 
-The files are in `docs/runs/`. Claude models made all five on 25 December 2026. Each machine comes from a single run, so please don't treat this as a ranking. The only change to the code was renaming the save data in two files, because the names clashed. To find out which model made each one, use the button on the page.
+The Chinese originals are in `docs/runs/`. Claude, GPT and Gemini models made them on 25 to 27 December 2026. Each machine comes from a single run, so please don't treat this as a ranking. The only change to their code was renaming the save data in two files, because the names clashed.
+
+The models didn't all work under the same conditions. Claude ran in Claude Code, GPT in Codex and Gemini in Antigravity, so they had different tools, and Gemini's prompt had one extra line asking it to print the whole HTML file. To find out which model made each one, use the button on the page.
+
+The other seven languages are in `docs/runs/<language>/`. Only the words were translated, and some text and spacing were resized to fit.
 
 ## Files
 
 - `docs/`: the site. No build step. To run it locally: `python3 -m http.server -d docs`
-- `docs/config.js`: author, links and the [Kit](https://kit.com) form number for the email list. The email box stays hidden while the number is empty.
+- `docs/config.js`: author and links.
 - `docs/i18n.js`: all text, in English, 繁體中文, Español, Português, 日本語, 한국어, Tiếng Việt and ไทย. Claude wrote the translations, and corrections are welcome.
 
 The page keeps your scores in your own browser.
