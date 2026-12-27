@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>날씨 자판기</title><script>window.__t=function(c,s,x,y,m,k){s=String(s);var w=c.measureText(s).width;if(!m||w<=m){c.fillText(s,x,y);return}var f=c.font,r=Math.max(k||.45,m/w);c.font=f.replace(/([\d.]+)px/,function(_,n){return n*r+'px'});c.fillText(s,x,y,m);c.font=f};</script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:system-ui,-apple-system,"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;
+  background:radial-gradient(circle at 50% 15%,#2c3d52,#0c1119 72%);
+  color:#e8eef5;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;user-select:none
+}
+.machine{
+  width:min(500px,100%);
+  background:linear-gradient(180deg,#dfe7ee,#9fb0c0 55%,#6d7e8f);
+  border-radius:28px 28px 16px 16px;padding:20px 20px 14px;
+  box-shadow:0 30px 60px rgba(0,0,0,.6),inset 0 2px 0 rgba(255,255,255,.7)
+}
+.brand{text-align:center;font-weight:900;letter-spacing:.3em;color:#1d2a37;font-size:18px;margin:4px 0 12px;text-shadow:0 1px 0 rgba(255,255,255,.5)}
+.window{position:relative;border-radius:12px;overflow:hidden;border:6px solid #2f3b49;background:#000;box-shadow:inset 0 0 30px rgba(0,0,0,.6)}
+canvas{display:block;width:100%;height:auto}
+.overlay{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 10px;background:linear-gradient(transparent,rgba(0,0,0,.78));color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.overlay .t{font-size:21px;font-weight:800}
+.overlay .d{font-size:14px;opacity:.92;margin-top:2px}
+.overlay .f{font-size:14px;margin-top:6px;font-style:italic;color:#ffe9a8;min-height:1.2em}
+.panel{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:14px}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.key{
+  display:flex;align-items:center;gap:6px;padding:7px 8px;border:0;border-radius:10px;cursor:pointer;
+  background:linear-gradient(#f6f9fb,#c7d2dc);color:#1d2a37;font:inherit;text-align:left;
+  box-shadow:0 3px 0 #6f7e8d,inset 0 1px 0 #fff
+}
+.key:active{transform:translateY(2px);box-shadow:0 1px 0 #6f7e8d}
+.key .code{background:#1d2a37;color:#ffd24d;font-weight:800;font-size:11px;border-radius:6px;padding:3px 4px}
+.key .ic{font-size:20px;line-height:1}
+.key .nm{flex:1;font-weight:700;font-size:13px;line-height:1.15}
+.key .nm small{display:block;font-weight:500;color:#4b5a69;font-size:11px}
+.key .pr{font-weight:800;font-size:12px}
+.key .st{display:none}
+.key.sold{opacity:.45}
+.side{display:flex;flex-direction:column;gap:8px}
+.lcd{
+  background:#0d2a1d;color:#8dff9e;font-family:ui-monospace,Menlo,Consolas,monospace;
+  border:3px solid #2f3b49;border-radius:8px;padding:9px 10px;min-height:72px;box-shadow:inset 0 0 14px rgba(0,0,0,.7)
+}
+.lcd #lcdCredit{font-size:17px;font-weight:700}
+.lcd #lcdMsg{font-size:13px;margin-top:4px;opacity:.9}
+.lcd.err{color:#ff7a7a;animation:shake .3s}
+.lcd.err #lcdMsg{color:#ff7a7a}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.coins{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.coin{
+  width:100%;aspect-ratio:1;border:0;border-radius:50%;cursor:pointer;font:inherit;font-weight:800;font-size:13px;color:#3a2a06;
+  background:radial-gradient(circle at 35% 30%,#fff6c4,#d8a72b 60%,#8a6212);box-shadow:0 3px 0 #5b4210
+}
+.coin:active{transform:translateY(2px);box-shadow:0 1px 0 #5b4210}
+.btn{width:100%;padding:8px;border:0;border-radius:8px;background:#2f3b49;color:#e8eef5;font:inherit;font-weight:700;cursor:pointer}
+.btn:active{transform:translateY(1px)}
+.tray{
+  margin-top:14px;height:96px;background:#18202a;border-radius:12px;position:relative;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;box-shadow:inset 0 8px 16px rgba(0,0,0,.75)
+}
+.tray .label{position:absolute;left:10px;top:7px;font-size:11px;color:#8ea0b3;letter-spacing:.12em}
+#trayItem{font-size:50px;line-height:1}
+#trayItem.drop{animation:drop .6s cubic-bezier(.2,.8,.3,1.25)}
+@keyframes drop{0%{transform:translateY(-70px);opacity:0}100%{transform:none;opacity:1}}
+.log{
+  list-style:none;margin:10px 0 0;padding:6px 10px;min-height:34px;max-height:124px;overflow:auto;border-radius:8px;
+  background:rgba(255,255,255,.35);color:#1d2a37;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px
+}
+.log li{padding:2px 0;border-bottom:1px dashed rgba(29,42,55,.25)}
+.hint,.sig{text-align:center;color:#55657a;font-size:12px;margin-top:10px}
+.sig{margin-top:4px;font-style:italic}
+</style>
+<style>.panel{grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}.key{padding:7px 6px;gap:5px;min-width:0}.key{flex-wrap:wrap;row-gap:0}.key .nm{min-width:0;flex:1 1 0;font-size:12px;line-height:1.2}.key .pr{font-size:11px;flex-basis:100%;text-align:right}.side{min-width:0}.lcd{padding:7px 6px}.lcd #lcdCredit{font-size:14px}.lcd #lcdMsg{font-size:11px;overflow-wrap:anywhere}.btn{font-size:12px;padding:8px 4px;overflow-wrap:anywhere}@media(max-width:520px){.panel{grid-template-columns:minmax(0,1fr)}.coins{grid-template-columns:repeat(4,1fr);max-width:260px;margin:auto}}.key .nm small{display:none}</style></head>
+<body>
+<div class="machine">
+  <div class="brand">★ WEATHER · VEND ★</div>
+
+  <div class="window">
+    <canvas id="scene" width="480" height="360"></canvas>
+    <div class="overlay">
+      <div class="t" id="rTitle">동전을 넣고 고르기</div>
+      <div class="d" id="rDetail">동전을 넣고 상품 번호를 누르면 살 수 있습니다.</div>
+      <div class="f" id="rFortune"></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="keys" id="keys"></div>
+    <div class="side">
+      <div class="lcd" id="lcd">
+        <div id="lcdCredit">투입 NT$ 0</div>
+        <div id="lcdMsg">READY</div>
+      </div>
+      <div class="coins">
+        <button class="coin" data-v="1">1</button>
+        <button class="coin" data-v="5">5</button>
+        <button class="coin" data-v="10">10</button>
+        <button class="coin" data-v="50">50</button>
+      </div>
+      <button class="btn" id="ret">반환 ↩</button>
+      <button class="btn" id="mute">🔊 소리: 켬</button>
+    </div>
+  </div>
+
+  <div class="tray" id="tray"><span class="label">꺼내는 곳 · 눌러서 꺼내기</span><span id="trayItem"></span></div>
+  <ul class="log" id="log"></ul>
+  <div class="hint">키: 1–8 상품 · Z / X / C / V 동전 (1/5/10/50) · R 반환</div>
+  <div class="sig">— Claude, 2026</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- data ---------- */
+const PRODUCTS=[
+  {code:'A1',icon:'☀️',name:'맑음',en:'Sunny',price:15,stock:5,wx:'sunny',t:[24,33],h:[30,50],
+   fortune:['해가 인심이 좋아요. 선크림 바르세요.','커튼을 활짝 열기 좋은 날.','이 햇볕은 환불이 안 됩니다. 마음껏 쬐세요.']},
+  {code:'A2',icon:'⛅',name:'흐림',en:'Cloudy',price:10,stock:5,wx:'cloudy',t:[20,27],h:[50,70],
+   fortune:['구름이 햇볕을 조금 막아 줬어요.','덥지도 춥지도 않아 산책하기 딱 좋아요.','멍하니 있기 좋은 한 병.']},
+  {code:'A3',icon:'🌦️',name:'이슬비',en:'Drizzle',price:20,stock:4,wx:'drizzle',t:[17,23],h:[75,90],
+   fortune:['우산을 챙기거나, 조금 맞거나.','빗소리는 책 읽기에 좋아요.','길이 반짝거려요. 미끄럼 조심.']},
+  {code:'A4',icon:'⛈️',name:'뇌우',en:'Storm',price:30,stock:3,wx:'storm',t:[22,30],h:[80,95],
+   fortune:['천둥이 칠 땐 실내에 계세요.','빨리 오고 빨리 갑니다.','천둥이 커도 비가 꼭 많이 오진 않아요.']},
+  {code:'B1',icon:'❄️',name:'눈',en:'Snow',price:25,stock:4,wx:'snow',t:[-6,2],h:[70,85],
+   fortune:['장갑을 주머니에 넣어 두세요.','눈은 소리를 모두 감싸 버려요.','오늘은 세상이 조용해요.']},
+  {code:'B2',icon:'🌫️',name:'안개',en:'Fog',price:20,stock:4,wx:'fog',t:[12,18],h:[90,100],
+   fortune:['앞은 안 보여도 길은 그대로 있어요.','천천히 가세요. 풍경이 나타날 거예요.','안갯속 세상은 조금 더 다정해요.']},
+  {code:'B3',icon:'🌈',name:'무지개',en:'Rainbow',price:50,stock:1,wx:'rainbow',t:[18,26],h:[55,70],
+   fortune:['방금 비가 그쳤으니 오늘은 운 좋은 날.','딱 한 병뿐이에요. 아껴 주세요.','고개를 들어 보세요. 바로 거기 있어요.']},
+  {code:'R',icon:'🎲',name:'아무거나',en:'Surprise',price:12,stock:Infinity,random:true,t:[0,0],h:[0,0],fortune:[]}
+];
+const SKY={sunny:['#3d8fe0','#bfe6ff'],cloudy:['#7f98b2','#d6e0ea'],drizzle:['#46586b','#9db0c2'],
+  storm:['#161c28','#46505f'],snow:['#7d91a6','#e9f2f9'],fog:['#8f989e','#d8dde0'],
+  rainbow:['#4e9fe8','#c4e8ff'],idle:['#26364f','#5b7392']};
+const CLOUD={sunny:'rgba(255,255,255,.9)',cloudy:'rgba(255,255,255,.92)',drizzle:'rgba(110,122,138,.95)',
+  storm:'rgba(55,60,72,.97)',snow:'rgba(246,250,255,.95)',fog:'rgba(230,234,236,.7)',
+  rainbow:'rgba(255,255,255,.9)',idle:'rgba(255,255,255,.8)'};
+const NCLOUD={sunny:2,cloudy:6,drizzle:7,storm:8,snow:5,fog:0,rainbow:2,idle:4};
+const GROUND={sunny:'#3f8f4a',cloudy:'#4d8a52',drizzle:'#3b5b48',storm:'#243029',snow:'#eef4fa',
+  fog:'#8d9a8a',rainbow:'#43a05a',idle:'#2b4a3a'};
+const RAIN={drizzle:70,storm:220};
+const WX_ORDER=['sunny','cloudy','drizzle','storm','snow','fog','rainbow'];
+const RAINBOW_COLS=['#ff5a5a','#ffa64d','#ffe14d','#6be36b','#4da6ff','#9b6bff'];
+
+/* ---------- state ---------- */
+const $=id=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+let credit=0, muted=false;
+let mode='idle', idleT=0, idx=0;
+let key='sunny', fade=1, flash=0, bolt=null, time=0, last=performance.now();
+
+/* ---------- audio (Web Audio, fully synthesized) ---------- */
+let AC=null, master=null, NB=null, amb=null;
+
+function ensureAudio(){
+  if(AC){ if(AC.state==='suspended') AC.resume(); return; }
+  const Ctx=window.AudioContext||window.webkitAudioContext;
+  if(!Ctx) return;
+  AC=new Ctx();
+  master=AC.createGain();
+  master.gain.value=muted?0:0.6;
+  master.connect(AC.destination);
+  NB=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);
+  const d=NB.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  // faint vending-machine hum
+  const hum=AC.createOscillator(); hum.type='triangle'; hum.frequency.value=50;
+  const hg=AC.createGain(); hg.gain.value=0.008;
+  hum.connect(hg); hg.connect(master); hum.start();
+}
+
+function tone(freq,dur,type,vol,when=0,slideTo=null,dest=null){
+  if(!AC) return;
+  const out=dest||master, t=AC.currentTime+when;
+  const o=AC.createOscillator(); o.type=type; o.frequency.setValueAtTime(freq,t);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+  const g=AC.createGain();
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol,t+0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  o.connect(g); g.connect(out);
+  o.start(t); o.stop(t+dur+0.03);
+}
+
+function noise(dur,type,freq,vol,when=0,dest=null,q=0.7){
+  if(!AC) return;
+  const out=dest||master, t=AC.currentTime+when;
+  const s=AC.createBufferSource(); s.buffer=NB;
+  const f=AC.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q;
+  const g=AC.createGain();
+  g.gain.setValueAtTime(0.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol,t+Math.min(0.05,dur*0.3));
+  g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+  s.connect(f); f.connect(g); g.connect(out);
+  s.start(t,Math.random()*1.5,dur);
+}
+
+const sfxCoin=()=>{ tone(1568,0.06,'square',0.07); tone(2093,0.12,'square',0.07,0.06); };
+const sfxClick=()=>{ tone(1000,0.025,'square',0.06); };
+const sfxDeny=()=>{ tone(180,0.22,'sawtooth',0.12,0,110); tone(150,0.22,'sawtooth',0.1,0.24,90); };
+const sfxReturn=()=>{ for(let i=0;i<4;i++) tone(1500+i*350,0.07,'square',0.06,i*0.07); };
+const sfxDispense=()=>{
+  noise(0.9,'bandpass',500,0.25,0,null,1);          // motor whirr
+  tone(90,0.9,'sawtooth',0.05,0,160);
+  tone(110,0.15,'square',0.2,0.85,40);              // drop thunk
+};
+
+function thunder(dest){
+  flash=1;
+  bolt=[]; let x=rnd(120,360), y=20;
+  while(y<300){ bolt.push([x,y]); x+=rnd(-22,22); y+=rnd(16,40); }
+  bolt.push([x,300]);
+  noise(2.6,'lowpass',160,0.9,0,dest);
+  tone(rnd(46,64),2.2,'sine',0.35,0.04,24,dest);
+}
+
+function stopAmbient(){
+  if(!amb) return;
+  const a=amb; amb=null; a.alive=false;
+  a.timers.forEach(clearTimeout);
+  const t=AC.currentTime;
+  a.bus.gain.cancelScheduledValues(t);
+  a.bus.gain.setValueAtTime(a.bus.gain.value,t);
+  a.bus.gain.linearRampToValueAtTime(0,t+0.8);
+  setTimeout(()=>{
+    a.srcs.forEach(s=>{ try{ s.stop(); }catch(e){} });
+    try{ a.bus.disconnect(); }catch(e){}
+  },900);
+}
+
+function startAmbient(k){
+  if(!AC) return;
+  stopAmbient();
+  const t0=AC.currentTime;
+  const bus=AC.createGain();
+  bus.gain.setValueAtTime(0,t0);
+  bus.gain.linearRampToValueAtTime(0.8,t0+1.2);
+  bus.connect(master);
+  const a={bus,srcs:[],timers:[],alive:true};
+  amb=a;
+  const keep=n=>{ a.srcs.push(n); return n; };
+  const loop=(type,freq,q,vol)=>{
+    const s=keep(AC.createBufferSource()); s.buffer=NB; s.loop=true;
+    const f=AC.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q;
+    const g=AC.createGain(); g.gain.value=vol;
+    s.connect(f); f.connect(g); g.connect(bus); s.start();
+    return f;
+  };
+  const osc=(type,freq,vol)=>{
+    const o=keep(AC.createOscillator()); o.type=type; o.frequency.value=freq;
+    const g=AC.createGain(); g.gain.value=vol;
+    o.connect(g); g.connect(bus); o.start();
+    return o;
+  };
+  const lfo=(param,rate,depth)=>{
+    const l=keep(AC.createOscillator()); l.frequency.value=rate;
+    const g=AC.createGain(); g.gain.value=depth;
+    l.connect(g); g.connect(param); l.start();
+  };
+  const every=(lo,hi,fn)=>{
+    const step=()=>{ if(!a.alive) return; fn(); a.timers.push(setTimeout(step,rnd(lo,hi))); };
+    a.timers.push(setTimeout(step,rnd(lo,hi)));
+  };
+  const T=(f,d,type,v,slide)=>tone(f,d,type,v,0,slide,bus);
+
+  switch(k){
+    case 'sunny': {
+      [392,494,587].forEach((f,i)=>{ const o=osc('sine',f,0.045); lfo(o.frequency,0.15+i*0.05,1.5); });
+      every(1200,3500,()=>T(rnd(2200,3000),0.12,'sine',0.035,rnd(3000,4200)));
+      break;
+    }
+    case 'cloudy': {
+      const f=loop('lowpass',420,0.7,0.14); lfo(f.frequency,0.09,160);
+      osc('sine',196,0.012);
+      break;
+    }
+    case 'drizzle': {
+      loop('bandpass',3000,0.5,0.22);
+      loop('lowpass',1200,0.5,0.05);
+      every(250,1100,()=>T(rnd(1100,2000),0.14,'sine',0.05,rnd(500,800)));
+      break;
+    }
+    case 'storm': {
+      loop('bandpass',2300,0.4,0.42);
+      loop('lowpass',700,0.5,0.18);
+      every(3500,8000,()=>thunder(bus));
+      every(180,700,()=>T(rnd(900,1600),0.12,'sine',0.04,rnd(400,700)));
+      break;
+    }
+    case 'snow': {
+      const f=loop('lowpass',1000,0.5,0.07); lfo(f.frequency,0.12,300);
+      every(350,1300,()=>T(rnd(2000,3500),0.3,'sine',0.02,null));
+      break;
+    }
+    case 'fog': {
+      osc('triangle',55,0.05); osc('triangle',82.5,0.03);
+      const f=loop('lowpass',300,0.6,0.16); lfo(f.frequency,0.07,120);
+      every(3500,8000,()=>T(110,2.5,'sine',0.02,null));
+      break;
+    }
+    case 'rainbow': {
+      const sc=[523.25,587.33,659.25,783.99,880];
+      every(350,750,()=>T(sc[Math.floor(Math.random()*sc.length)],1.2,'triangle',0.05,null));
+      osc('sine',261.63,0.015);
+      break;
+    }
+  }
+}
+
+/* ---------- canvas scene ---------- */
+const cv=$('scene'), cx=cv.getContext('2d');
+const W=480,H=360;
+const clouds=Array.from({length:8},()=>({x:Math.random()*W,y:30+Math.random()*100,s:0.6+Math.random()*0.7,v:6+Math.random()*14}));
+const drops=Array.from({length:220},()=>({x:Math.random()*W,y:Math.random()*H,v:520+Math.random()*320,len:9+Math.random()*12}));
+const flakes=Array.from({length:110},()=>({x:Math.random()*W,y:Math.random()*H,v:18+Math.random()*26,r:1+Math.random()*2.6,ph:Math.random()*6.28}));
+
+function drawCloud(c){
+  const s=c.s;
+  cx.fillStyle=CLOUD[key];
+  cx.beginPath();
+  [[0,0,26],[30,-12,32],[62,0,26],[30,8,22]].forEach(([dx,dy,r])=>{
+    cx.moveTo(c.x+(dx+r)*s,c.y+dy*s);
+    cx.arc(c.x+dx*s,c.y+dy*s,r*s,0,Math.PI*2);
+  });
+  cx.fill();
+}
+
+function drawSun(alpha,rays){
+  const sx=380,sy=70;
+  const gl=cx.createRadialGradient(sx,sy,10,sx,sy,130);
+  gl.addColorStop(0,`rgba(255,240,170,${0.7*alpha})`);
+  gl.addColorStop(1,'rgba(255,240,170,0)');
+  cx.fillStyle=gl; cx.fillRect(0,0,W,H);
+  if(rays){
+    cx.strokeStyle=`rgba(255,240,150,${0.35*alpha})`; cx.lineWidth=6;
+    for(let i=0;i<12;i++){
+      const a=time*0.1+i*Math.PI/6;
+      cx.beginPath();
+      cx.moveTo(sx+Math.cos(a)*44,sy+Math.sin(a)*44);
+      cx.lineTo(sx+Math.cos(a)*64,sy+Math.sin(a)*64);
+      cx.stroke();
+    }
+  }
+  cx.fillStyle=`rgba(255,226,120,${alpha})`;
+  cx.beginPath(); cx.arc(sx,sy,36,0,Math.PI*2); cx.fill();
+}
+
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now; time+=dt;
+
+  if(mode==='idle'){
+    idleT+=dt;
+    if(idleT>4){ idleT=0; idx=(idx+1)%WX_ORDER.length; key=WX_ORDER[idx]; fade=0; showPreview(); }
+  }
+  fade=Math.min(1,fade+dt*1.5);
+
+  // sky
+  const g=cx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,SKY[key][0]); g.addColorStop(1,SKY[key][1]);
+  cx.fillStyle=g; cx.fillRect(0,0,W,H);
+
+  // sun
+  if(key==='sunny') drawSun(1,true);
+  else if(key==='cloudy') drawSun(0.5,false);
+
+  // rainbow
+  if(key==='rainbow'){
+    cx.lineWidth=9;
+    RAINBOW_COLS.forEach((c,i)=>{
+      cx.strokeStyle=c; cx.globalAlpha=0.6;
+      cx.beginPath(); cx.arc(240,360,220-i*10,Math.PI,2*Math.PI); cx.stroke();
+    });
+    cx.globalAlpha=1;
+  }
+
+  // clouds
+  const nc=NCLOUD[key];
+  for(let i=0;i<nc;i++){
+    const c=clouds[i];
+    c.x-=c.v*dt; if(c.x<-120) c.x=W+120;
+    drawCloud(c);
+  }
+
+  // rain
+  const rn=RAIN[key]||0;
+  if(rn){
+    const sp=key==='storm'?1:0.5;
+    cx.strokeStyle=key==='storm'?'rgba(190,210,240,.55)':'rgba(210,225,245,.45)';
+    cx.lineWidth=1.2;
+    cx.beginPath();
+    for(let i=0;i<rn;i++){
+      const d=drops[i];
+      d.y+=d.v*sp*dt; d.x+=d.v*0.18*sp*dt;
+      if(d.y>H-40){ d.y=-d.len; d.x=Math.random()*W; }
+      cx.moveTo(d.x,d.y); cx.lineTo(d.x-d.len*0.18,d.y-d.len);
+    }
+    cx.stroke();
+  }
+
+  // snow
+  if(key==='snow'){
+    cx.fillStyle='rgba(255,255,255,.92)';
+    cx.beginPath();
+    for(const f of flakes){
+      f.y+=f.v*dt; f.x+=Math.sin(time*0.8+f.ph)*18*dt;
+      if(f.y>H-40){ f.y=-4; f.x=Math.random()*W; }
+      cx.moveTo(f.x+f.r,f.y); cx.arc(f.x,f.y,f.r,0,Math.PI*2);
+    }
+    cx.fill();
+  }
+
+  // fog bands
+  if(key==='fog'){
+    cx.fillStyle='rgba(245,247,248,.16)';
+    for(let i=0;i<6;i++){
+      const y=70+i*45;
+      const off=time*(12+i*3)*(i%2?1:-1);
+      const x0=((off%W)+W)%W;
+      [x0-W,x0,x0+W].forEach(x=>{
+        cx.beginPath(); cx.ellipse(x,y,260,36,0,0,Math.PI*2); cx.fill();
+      });
+    }
+  }
+
+  // ground
+  cx.fillStyle=GROUND[key];
+  cx.beginPath(); cx.moveTo(0,H);
+  for(let x=0;x<=W;x+=8) cx.lineTo(x,H-58+Math.sin(x/70)*12+Math.sin(x/31)*5);
+  cx.lineTo(W,H); cx.closePath(); cx.fill();
+
+  // lightning
+  if(flash>0){
+    cx.fillStyle=`rgba(230,240,255,${flash*0.45})`;
+    cx.fillRect(0,0,W,H);
+    if(bolt && flash>0.35){
+      cx.strokeStyle=`rgba(255,255,240,${Math.min(1,flash+0.2)})`;
+      cx.lineWidth=3; cx.beginPath();
+      bolt.forEach(([x,y],i)=> i?cx.lineTo(x,y):cx.moveTo(x,y));
+      cx.stroke();
+    }
+    flash=Math.max(0,flash-dt*2.2);
+  }
+
+  // crossfade from black
+  if(fade<1){ cx.fillStyle=`rgba(0,0,0,${1-fade})`; cx.fillRect(0,0,W,H); }
+
+  requestAnimationFrame(frame);
+}
+
+/* ---------- vending logic ---------- */
+const keysEl=$('keys');
+PRODUCTS.forEach((p,i)=>{
+  const b=document.createElement('button');
+  b.className='key'; b.dataset.i=i;
+  b.innerHTML=`<span class="code">${p.code}</span><span class="ic">${p.icon}</span><span class="nm">${p.name}<small>${p.en}</small></span><span class="pr">NT$${p.price}</span>`;
+  b.addEventListener('click',()=>buy(i));
+  keysEl.appendChild(b);
+});
+
+function renderKeys(){
+  keysEl.querySelectorAll('.key').forEach((b,i)=>{
+    const p=PRODUCTS[i];
+    b.classList.toggle('sold',p.stock<=0 && !p.random);
+  });
+}
+
+function updUI(){ $('lcdCredit').textContent=`투입 NT$ ${credit}`; }
+
+function msg(s,err){
+  $('lcdMsg').textContent=s;
+  const box=$('lcd');
+  if(err){
+    box.classList.remove('err'); void box.offsetWidth; box.classList.add('err');
+    setTimeout(()=>box.classList.remove('err'),700);
+  }
+}
+
+function deny(s){ sfxDeny(); msg(s,true); }
+
+function insert(v){
+  ensureAudio();
+  credit+=v; sfxCoin(); msg(`NT$${v} 투입`); updUI();
+}
+
+function ret(){
+  ensureAudio();
+  if(credit<=0){ deny('돌려줄 동전이 없어요'); return; }
+  sfxReturn(); msg(`NT$${credit} 반환`); credit=0; updUI();
+}
+
+function forecast(p){
+  return {
+    t:Math.round(rnd(p.t[0],p.t[1])),
+    h:Math.round(rnd(p.h[0],p.h[1])),
+    w:Math.round(rnd(0,40)),
+    f:p.fortune[Math.floor(Math.random()*p.fortune.length)]
+  };
+}
+
+function buy(i){
+  ensureAudio();
+  const slot=PRODUCTS[i];
+  if(slot.stock<=0){ deny('품절'); return; }
+  if(credit<slot.price){ deny(`NT$${slot.price-credit} 모자람`); return; }
+  let p=slot;
+  if(slot.random){
+    const pool=PRODUCTS.filter(x=>!x.random && x.stock>0);
+    if(!pool.length){ deny('전부 품절'); return; }
+    p=pool[Math.floor(Math.random()*pool.length)];
+  }
+  credit-=slot.price;
+  p.stock--;
+  updUI(); renderKeys();
+  sfxDispense();
+  msg(`나오는 중… ${p.name}`);
+  const fc=forecast(p);
+  setTimeout(()=>show(p,fc),900);
+}
+
+function show(p,fc){
+  key=p.wx; fade=0; mode='active';
+  startAmbient(p.wx);
+  $('rTitle').textContent=`${p.icon} ${p.name}・${p.en}`;
+  $('rDetail').textContent=`${fc.t}°C　습도 ${fc.h}%　풍속 ${fc.w} km/h`;
+  $('rFortune').textContent=`「${fc.f}」`;
+  const tr=$('trayItem');
+  tr.textContent=p.icon;
+  tr.classList.remove('drop'); void tr.offsetWidth; tr.classList.add('drop');
+  msg(`나왔습니다: ${p.name}`);
+  addLog(p,fc);
+}
+
+function showPreview(){
+  const p=PRODUCTS.find(x=>x.wx===key);
+  if(!p) return;
+  $('rTitle').textContent=`미리 보기: ${p.icon} ${p.name}`;
+  $('rDetail').textContent='동전을 넣고 상품 번호를 누르세요';
+  $('rFortune').textContent='';
+}
+
+function addLog(p,fc){
+  const now=new Date();
+  const hh=String(now.getHours()).padStart(2,'0'), mm=String(now.getMinutes()).padStart(2,'0');
+  const li=document.createElement('li');
+  li.textContent=`${hh}:${mm}  ${p.icon} ${p.name}  ${fc.t}°C · ${fc.h}%`;
+  const log=$('log');
+  log.prepend(li);
+  while(log.children.length>6) log.lastChild.remove();
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll('.coin').forEach(b=>b.addEventListener('click',()=>insert(+b.dataset.v)));
+$('ret').addEventListener('click',ret);
+$('tray').addEventListener('click',()=>{
+  const tr=$('trayItem');
+  if(!tr.textContent) return;
+  ensureAudio(); sfxClick();
+  tr.textContent='';
+  msg('꺼냈습니다. 감사합니다');
+});
+$('mute').addEventListener('click',()=>{
+  ensureAudio();
+  muted=!muted;
+  if(master) master.gain.setTargetAtTime(muted?0:0.6,AC.currentTime,0.03);
+  $('mute').textContent=muted?'🔇 소리: 끔':'🔊 소리: 켬';
+});
+window.addEventListener('keydown',e=>{
+  if(e.repeat) return;
+  const k=e.key.toLowerCase();
+  if(/^[1-8]$/.test(k)) buy(+k-1);
+  else if(k==='z') insert(1);
+  else if(k==='x') insert(5);
+  else if(k==='c') insert(10);
+  else if(k==='v') insert(50);
+  else if(k==='r') ret();
+});
+document.addEventListener('pointerdown',ensureAudio,{once:true});
+
+renderKeys();
+showPreview();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

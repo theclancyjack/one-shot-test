@@ -1,0 +1,2843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weather Store · METEO-07</title><script>window.__t=function(c,s,x,y,m,k){s=String(s);var w=c.measureText(s).width;if(!m||w<=m){c.fillText(s,x,y);return}var f=c.font,r=Math.max(k||.45,m/w);c.font=f.replace(/([\d.]+)px/,function(_,n){return n*r+'px'});c.fillText(s,x,y,m);c.font=f};</script>
+<style>
+  :root {
+    --machine-body: #e8e2d5;
+    --machine-body-dark: #cfc6b4;
+    --machine-trim: #2b3330;
+    --machine-trim-light: #3d4844;
+    --glass-bg: #1a2124;
+    --led-bg: #111815;
+    --led-glow: #6ff7b6;
+    --led-amber: #ffbe5c;
+    --accent-red: #d9534f;
+    --font-sans: "PingFang TC", "Noto Sans TC", "Hiragino Sans", "Microsoft JhengHei", system-ui, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Menlo", "Consolas", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background: #141923;
+    color: #f4f1ea;
+  }
+
+  /* 全螢幕天氣畫布 */
+  #sky-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    display: block;
+  }
+
+  /* 閃電全螢幕閃光層 */
+  #flash-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(235, 244, 255, 0);
+    pointer-events: none;
+    z-index: 2;
+    transition: background 0.08s ease-out;
+  }
+
+  /* 地面與微光倒影 */
+  .ground-plane {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 14vh;
+    min-height: 76px;
+    background: linear-gradient(180deg, rgba(16, 20, 26, 0.72) 0%, rgba(10, 12, 16, 0.96) 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .ground-reflection {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 440px;
+    max-width: 90vw;
+    height: 64px;
+    background: radial-gradient(ellipse at top, var(--reflect-color, rgba(255, 220, 165, 0.24)) 0%, transparent 72%);
+    filter: blur(8px);
+    transition: background 1.2s ease;
+  }
+
+  /* 頂部資訊列 */
+  .top-hud {
+    position: fixed;
+    top: 16px;
+    left: 20px;
+    right: 20px;
+    z-index: 20;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+    gap: 12px;
+  }
+
+  .weather-status-pill {
+    pointer-events: auto;
+    background: rgba(15, 20, 26, 0.58);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    max-width: 420px;
+  }
+
+  .status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ffd38a;
+    box-shadow: 0 0 10px #ffd38a;
+    flex-shrink: 0;
+    transition: background 0.6s, box-shadow 0.6s;
+  }
+
+  .status-text-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .status-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: #fff;
+  }
+
+  .status-sub {
+    font-size: 11px;
+    color: rgba(244, 241, 234, 0.72);
+    letter-spacing: 0.04em;
+  }
+
+  .hud-controls {
+    pointer-events: auto;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .hud-btn {
+    background: rgba(15, 20, 26, 0.62);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f4f1ea;
+    border-radius: 11px;
+    padding: 8px 13px;
+    font-size: 12px;
+    font-family: var(--font-sans);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.2s, transform 0.12s, border-color 0.2s;
+  }
+
+  .hud-btn:hover {
+    background: rgba(30, 38, 48, 0.78);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  .hud-btn:active {
+    transform: translateY(1px);
+  }
+
+  .hud-btn.active {
+    border-color: rgba(111, 247, 182, 0.55);
+    color: #9bfbd0;
+  }
+
+  /* 主舞台 */
+  .stage {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 16px 24px;
+  }
+
+  .scene-layout {
+    display: flex;
+    align-items: flex-end;
+    gap: 28px;
+    max-width: 100%;
+  }
+
+  /* ================= 販賣機本體 ================= */
+  .vending-machine {
+    position: relative;
+    width: 416px;
+    max-width: 94vw;
+    background: linear-gradient(165deg, #efeae0 0%, #e1d9c8 55%, #cec5b3 100%);
+    border-radius: 20px 20px 10px 10px;
+    padding: 14px 14px 16px;
+    box-shadow:
+      0 28px 60px rgba(0, 0, 0, 0.58),
+      0 6px 18px rgba(0, 0, 0, 0.35),
+      inset 0 2px 1px rgba(255, 255, 255, 0.75),
+      inset -4px 0 8px rgba(0, 0, 0, 0.12),
+      inset 3px 0 6px rgba(255, 255, 255, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    transition: transform 0.15s ease, filter 0.3s ease;
+  }
+
+  /* 積雪頂蓋（下雪天氣時出現） */
+  .snow-cap {
+    position: absolute;
+    top: -6px;
+    left: 16px;
+    right: 16px;
+    height: 14px;
+    background: radial-gradient(ellipse at 20% 80%, #f7fbff 0%, #dceaf7 65%, transparent 70%),
+                radial-gradient(ellipse at 52% 90%, #ffffff 0%, #e4effa 70%, transparent 74%),
+                radial-gradient(ellipse at 82% 80%, #f5faff 0%, #dbe8f6 65%, transparent 70%);
+    border-radius: 10px 10px 4px 4px;
+    opacity: 0;
+    transform: translateY(3px);
+    transition: opacity 2.2s ease, transform 2.2s ease;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 4px rgba(180, 210, 240, 0.35));
+  }
+
+  body.weather-snow .snow-cap {
+    opacity: 0.92;
+    transform: translateY(0);
+  }
+
+  /* 機腳 */
+  .machine-feet {
+    position: absolute;
+    bottom: -10px;
+    left: 24px;
+    right: 24px;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .machine-foot {
+    width: 36px;
+    height: 10px;
+    background: linear-gradient(180deg, #1e2422, #0f1312);
+    border-radius: 0 0 5px 5px;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6);
+  }
+
+  /* 頂部燈箱招牌 */
+  .marquee {
+    position: relative;
+    background: linear-gradient(180deg, #222927 0%, #171d1b 100%);
+    border-radius: 12px 12px 6px 6px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    border: 2px solid #35403c;
+    box-shadow:
+      inset 0 0 18px rgba(255, 224, 168, 0.16),
+      0 2px 8px rgba(0, 0, 0, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+
+  .marquee::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, rgba(255, 244, 214, 0.09) 0%, transparent 45%, rgba(255, 255, 255, 0.04) 100%);
+    pointer-events: none;
+  }
+
+  .marquee-brand {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .marquee-title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: #ffebd0;
+    text-shadow: 0 0 12px rgba(255, 214, 145, 0.55);
+  }
+
+  .marquee-sub {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    color: rgba(255, 232, 198, 0.62);
+  }
+
+  .marquee-meta {
+    text-align: right;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: #9be8c3;
+    text-shadow: 0 0 8px rgba(111, 247, 182, 0.45);
+    line-height: 1.35;
+  }
+
+  /* 玻璃櫥窗 */
+  .display-window {
+    position: relative;
+    background: linear-gradient(180deg, #1d2629 0%, #151c1f 100%);
+    border-radius: 10px;
+    padding: 12px 10px 10px;
+    border: 3px solid #2b3330;
+    box-shadow:
+      inset 0 14px 26px rgba(255, 238, 200, 0.12),
+      inset 0 0 20px rgba(0, 0, 0, 0.65),
+      0 2px 0 rgba(255, 255, 255, 0.45);
+    overflow: hidden;
+  }
+
+  /* 內部上方暖白燈管 */
+  .display-window::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 8%;
+    right: 8%;
+    height: 4px;
+    background: linear-gradient(90deg, transparent, rgba(255, 244, 218, 0.9), transparent);
+    filter: blur(1px);
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  /* 玻璃斜向反光 */
+  .glass-glare {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      122deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.02) 26%,
+      transparent 28%,
+      transparent 66%,
+      rgba(255, 255, 255, 0.04) 68%,
+      transparent 78%
+    );
+    pointer-events: none;
+    z-index: 6;
+  }
+
+  /* 雨天時櫥窗玻璃上的細微水氣感 */
+  .glass-rain-mist {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 5;
+    background-image:
+      radial-gradient(circle at 18% 24%, rgba(210, 235, 255, 0.25) 0 1.5px, transparent 2px),
+      radial-gradient(circle at 74% 38%, rgba(210, 235, 255, 0.22) 0 1.2px, transparent 2px),
+      radial-gradient(circle at 42% 68%, rgba(210, 235, 255, 0.2) 0 1.6px, transparent 2.2px),
+      radial-gradient(circle at 86% 74%, rgba(210, 235, 255, 0.22) 0 1.3px, transparent 2px),
+      radial-gradient(circle at 28% 82%, rgba(210, 235, 255, 0.18) 0 1.1px, transparent 1.8px);
+    transition: opacity 1.5s ease;
+  }
+
+  body.weather-rain .glass-rain-mist {
+    opacity: 1;
+  }
+
+  /* 商品貨架 (3層) */
+  .shelf {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 4px solid #384440;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35);
+    position: relative;
+  }
+
+  .shelf:last-of-type {
+    margin-bottom: 0;
+  }
+
+  .slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+  }
+
+  .can-stage {
+    position: relative;
+    height: 62px;
+    width: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 3px;
+    cursor: pointer;
+  }
+
+  .can-svg {
+    width: 38px;
+    height: 58px;
+    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .slot:hover .can-svg {
+    transform: translateY(-3px) scale(1.04);
+  }
+
+  .slot.dispensing .can-svg {
+    animation: canDropOut 0.45s cubic-bezier(0.55, 0.05, 0.68, 0.53) forwards;
+  }
+
+  @keyframes canDropOut {
+    0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+    35% { transform: translateY(-4px) rotate(-6deg); opacity: 1; }
+    100% { transform: translateY(48px) rotate(12deg); opacity: 0; }
+  }
+
+  /* 價格與品名牌 */
+  .slot-label {
+    width: 100%;
+    background: #f3eee4;
+    color: #202725;
+    border-radius: 3px;
+    padding: 2px 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 9.5px;
+    font-weight: 600;
+    margin-top: 2px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+
+  .slot-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 66%;
+  }
+
+  .slot-price {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: #b24234;
+    font-weight: 700;
+  }
+
+  /* 實體選購按鈕 */
+  .select-btn {
+    margin-top: 5px;
+    width: 92%;
+    height: 20px;
+    border-radius: 10px;
+    border: 1px solid #161b19;
+    background: linear-gradient(180deg, #434d4a 0%, #2a322f 100%);
+    box-shadow:
+      0 2px 0 #141917,
+      inset 0 1px 1px rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 7px;
+    transition: transform 0.08s, box-shadow 0.08s, background 0.2s;
+    position: relative;
+    z-index: 4;
+  }
+
+  .select-btn:active {
+    transform: translateY(2px);
+    box-shadow: 0 0 0 #141917, inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  }
+
+  .btn-code {
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    color: rgba(255, 255, 255, 0.72);
+    letter-spacing: 0.05em;
+  }
+
+  .btn-led {
+    width: 16px;
+    height: 5px;
+    border-radius: 3px;
+    background: #1a211f;
+    border: 1px solid rgba(0, 0, 0, 0.5);
+    transition: background 0.25s, box-shadow 0.25s;
+  }
+
+  .select-btn.affordable .btn-led {
+    background: #67f5b2;
+    box-shadow: 0 0 8px #67f5b2, 0 0 2px #fff;
+  }
+
+  .select-btn.affordable:hover {
+    background: linear-gradient(180deg, #4e5b57 0%, #313b38 100%);
+  }
+
+  .select-btn.active-weather .btn-code {
+    color: #ffe39c;
+  }
+
+  /* 收集打勾標記 */
+  .collected-mark {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: rgba(111, 247, 182, 0.16);
+    border: 1px solid rgba(111, 247, 182, 0.55);
+    color: #8af7c4;
+    font-size: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform: scale(0.7);
+    transition: opacity 0.3s, transform 0.3s;
+    pointer-events: none;
+  }
+
+  .slot.collected .collected-mark {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  /* ================= 中段控制面板 ================= */
+  .control-deck {
+    margin-top: 10px;
+    background: linear-gradient(180deg, #2d3532 0%, #212826 100%);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    align-items: center;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
+
+  /* LED 顯示器 */
+  .led-panel {
+    background: var(--led-bg);
+    border: 2px solid #121715;
+    border-radius: 6px;
+    padding: 7px 10px;
+    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.85);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .led-row-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+
+  .led-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: rgba(111, 247, 182, 0.55);
+    letter-spacing: 0.1em;
+  }
+
+  .led-amount {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--led-glow);
+    text-shadow: 0 0 10px rgba(111, 247, 182, 0.6);
+    letter-spacing: 0.06em;
+  }
+
+  .led-message {
+    font-size: 11px;
+    color: var(--led-amber);
+    text-shadow: 0 0 8px rgba(255, 190, 92, 0.45);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 投幣孔與退幣桿 */
+  .coin-module {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .coin-slot-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .coin-slot-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #86918d, #3a423f 65%, #1d2220 100%);
+    border: 2px solid #161b19;
+    box-shadow:
+      0 3px 6px rgba(0, 0, 0, 0.5),
+      inset 0 1px 2px rgba(255, 255, 255, 0.4);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: transform 0.1s;
+  }
+
+  .coin-slot-btn:hover {
+    filter: brightness(1.08);
+  }
+
+  .coin-slot-btn:active {
+    transform: scale(0.95);
+  }
+
+  .coin-slit {
+    width: 5px;
+    height: 22px;
+    background: #080a09;
+    border-radius: 3px;
+    box-shadow: inset 0 0 4px #000, 0 0 0 1px rgba(255, 255, 255, 0.2);
+  }
+
+  .coin-slot-tag {
+    font-size: 8.5px;
+    color: rgba(255, 255, 255, 0.65);
+    letter-spacing: 0.08em;
+  }
+
+  .return-lever {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #757f7b, #454d4a);
+    border: 1px solid #191e1c;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #1a201e;
+    font-size: 11px;
+    font-weight: 700;
+    transition: transform 0.14s;
+  }
+
+  .return-lever:active {
+    transform: rotate(-28deg);
+  }
+
+  /* ================= 底部取物口 ================= */
+  .bottom-deck {
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: 1fr 74px;
+    gap: 10px;
+    align-items: stretch;
+  }
+
+  .pickup-chute {
+    position: relative;
+    height: 62px;
+    background: linear-gradient(180deg, #101413 0%, #1d2422 100%);
+    border-radius: 8px;
+    border: 2px solid #2c3532;
+    box-shadow: inset 0 8px 16px rgba(0, 0, 0, 0.82);
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+
+  .pickup-flap {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(0, 0, 0, 0.25) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.28);
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    transition: transform 0.28s ease, opacity 0.25s ease;
+    transform-origin: top center;
+  }
+
+  .pickup-chute.has-can {
+    border-color: #ffbe5c;
+    box-shadow:
+      inset 0 8px 16px rgba(0, 0, 0, 0.7),
+      0 0 18px rgba(255, 190, 92, 0.35);
+    animation: chutePulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes chutePulse {
+    0%, 100% { box-shadow: inset 0 8px 16px rgba(0, 0, 0, 0.7), 0 0 12px rgba(255, 190, 92, 0.28); }
+    50% { box-shadow: inset 0 8px 16px rgba(0, 0, 0, 0.7), 0 0 24px rgba(255, 190, 92, 0.58); }
+  }
+
+  .pickup-chute.has-can .pickup-flap {
+    opacity: 0;
+    transform: rotateX(45deg);
+  }
+
+  .chute-can-preview {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    opacity: 0;
+    transform: translateY(-18px);
+    transition: opacity 0.3s, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pickup-chute.has-can .chute-can-preview {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .chute-hint {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffe3a8;
+    letter-spacing: 0.08em;
+  }
+
+  /* 銘牌與退幣口 */
+  .right-bay {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .coin-return-cup {
+    flex: 1;
+    background: linear-gradient(180deg, #131817, #222927);
+    border-radius: 6px;
+    border: 2px solid #2f3835;
+    box-shadow: inset 0 5px 10px rgba(0, 0, 0, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.32);
+    letter-spacing: 0.08em;
+  }
+
+  .serial-plate {
+    background: #232a28;
+    border-radius: 4px;
+    padding: 3px 5px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 8px;
+    color: rgba(232, 226, 213, 0.6);
+    letter-spacing: 0.12em;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  /* ================= 側邊錢包與操作托盤 ================= */
+  .side-tray {
+    width: 196px;
+    background: rgba(15, 20, 26, 0.62);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
+  }
+
+  .tray-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 8px;
+  }
+
+  .tray-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .wallet-balance {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffd88a;
+  }
+
+  .coin-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .coin-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    padding: 10px 6px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: #f4f1ea;
+    transition: transform 0.12s, background 0.2s, border-color 0.2s;
+  }
+
+  .coin-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 220, 150, 0.45);
+    transform: translateY(-2px);
+  }
+
+  .coin-btn:active {
+    transform: translateY(1px) scale(0.97);
+  }
+
+  .coin-disc {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow:
+      0 3px 6px rgba(0, 0, 0, 0.45),
+      inset 0 2px 3px rgba(255, 255, 255, 0.55),
+      inset 0 -2px 4px rgba(0, 0, 0, 0.35);
+  }
+
+  .coin-10 {
+    background: linear-gradient(145deg, #d7dce0, #9aa3aa);
+    color: #272d32;
+    border: 2px solid #c2c9cf;
+  }
+
+  .coin-50 {
+    background: linear-gradient(145deg, #f7d77e, #be9236);
+    color: #3d2a07;
+    border: 2px solid #e6c365;
+  }
+
+  .coin-caption {
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .pocket-refill-btn {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px dashed rgba(255, 255, 255, 0.2);
+    border-radius: 9px;
+    padding: 7px 8px;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 11px;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  .pocket-refill-btn:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: #fff;
+  }
+
+  /* 收藏進度小區 */
+  .collection-box {
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .collection-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .collection-dots {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 4px;
+  }
+
+  .col-dot {
+    height: 16px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: default;
+    transition: transform 0.15s, box-shadow 0.2s;
+  }
+
+  .col-dot.unlocked {
+    cursor: pointer;
+    border-color: rgba(255, 255, 255, 0.45);
+  }
+
+  .col-dot.unlocked:hover {
+    transform: translateY(-2px);
+  }
+
+  .tray-tip {
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: rgba(244, 241, 234, 0.56);
+  }
+
+  /* ================= 開罐檢視視窗 ================= */
+  .can-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(8, 11, 15, 0.7);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+  }
+
+  .can-modal-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .can-card {
+    width: 390px;
+    max-width: 94vw;
+    background: linear-gradient(165deg, rgba(28, 34, 42, 0.96) 0%, rgba(16, 20, 26, 0.98) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 22px;
+    padding: 24px 22px 20px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+    transform: translateY(18px) scale(0.96);
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .can-modal-backdrop.open .can-card {
+    transform: translateY(0) scale(1);
+  }
+
+  .can-card-glow {
+    position: absolute;
+    top: -60px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 260px;
+    height: 180px;
+    border-radius: 50%;
+    filter: blur(42px);
+    opacity: 0.35;
+    pointer-events: none;
+  }
+
+  .can-hero {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .can-hero-visual {
+    width: 84px;
+    height: 126px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  .can-hero-visual svg {
+    width: 78px;
+    height: 120px;
+    filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55));
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .can-card.opening .can-hero-visual svg {
+    transform: translateY(-6px) scale(1.06);
+  }
+
+  .can-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .can-batch {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.52);
+  }
+
+  .can-name {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #fff;
+  }
+
+  .can-en {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.62);
+    letter-spacing: 0.06em;
+  }
+
+  .can-specs {
+    margin-top: 16px;
+    padding: 11px 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    font-size: 11px;
+  }
+
+  .spec-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .spec-k {
+    font-size: 9.5px;
+    color: rgba(255, 255, 255, 0.45);
+    letter-spacing: 0.08em;
+  }
+
+  .spec-v {
+    font-family: var(--font-mono);
+    color: rgba(255, 255, 255, 0.9);
+  }
+
+  .can-poem {
+    margin-top: 14px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: rgba(244, 241, 234, 0.88);
+    letter-spacing: 0.04em;
+    padding-left: 10px;
+    border-left: 2px solid rgba(255, 255, 255, 0.28);
+  }
+
+  .can-actions {
+    margin-top: 18px;
+    display: flex;
+    gap: 10px;
+  }
+
+  .pull-tab-btn {
+    flex: 1;
+    border: none;
+    border-radius: 12px;
+    padding: 13px 16px;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    color: #141918;
+    background: linear-gradient(135deg, #ffe29f 0%, #f5b961 100%);
+    box-shadow: 0 8px 20px rgba(245, 185, 97, 0.32);
+    cursor: pointer;
+    transition: transform 0.12s, filter 0.2s;
+  }
+
+  .pull-tab-btn:hover {
+    filter: brightness(1.06);
+  }
+
+  .pull-tab-btn:active {
+    transform: scale(0.98);
+  }
+
+  .close-modal-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.8);
+    border-radius: 12px;
+    padding: 0 14px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .close-modal-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  /* 浮動提示訊息 */
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(16, 22, 28, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #f7f3eb;
+    padding: 9px 18px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    letter-spacing: 0.06em;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s, transform 0.25s;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* 響應式：小螢幕改為上下排列並可微調 */
+  @media (max-width: 720px) {
+    html, body {
+      overflow-y: auto;
+    }
+    .stage {
+      height: auto;
+      min-height: 100%;
+      padding: 78px 10px 36px;
+    }
+    .scene-layout {
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .side-tray {
+      width: 416px;
+      max-width: 94vw;
+    }
+    .top-hud {
+      top: 10px;
+      left: 10px;
+      right: 10px;
+    }
+    .weather-status-pill {
+      padding: 8px 12px;
+    }
+  }
+</style>
+<style>.slot-name{white-space:normal!important;overflow:visible!important;font-size:8px;line-height:1.1;letter-spacing:0!important;min-height:18px;display:flex;align-items:center;overflow-wrap:break-word;min-width:0}.led-message{white-space:normal!important;font-size:10px;line-height:1.25}.hud-btn{white-space:nowrap}@media(max-width:720px){.status-sub{display:none}.status-title{font-size:11px;line-height:1.3}.hud-btn{font-size:11px;padding:8px 9px}}</style></head>
+<body>
+
+<canvas id="sky-canvas"></canvas>
+<div id="flash-overlay"></div>
+
+<div class="ground-plane">
+  <div class="ground-reflection" id="ground-reflection"></div>
+</div>
+
+<!-- 頂部狀態與控制 -->
+<header class="top-hud">
+  <div class="weather-status-pill">
+    <div class="status-dot" id="status-dot"></div>
+    <div class="status-text-group">
+      <div class="status-title" id="status-title">Clear dusk · standby</div>
+      <div class="status-sub" id="status-sub">Buy a can of weather, then pull the tab to change the sky</div>
+    </div>
+  </div>
+  <div class="hud-controls">
+    <button class="hud-btn" id="btn-reset-sky" title="Back to a calm dusk">Reset sky</button>
+    <button class="hud-btn active" id="btn-sound" title="Turn sound effects and ambience on or off">🔊 Sound: on</button>
+  </div>
+</header>
+
+<!-- 主舞台 -->
+<main class="stage">
+  <div class="scene-layout">
+
+    <!-- 販賣機本體 -->
+    <section class="vending-machine" id="vending-machine" aria-label="Weather vending machine">
+      <div class="snow-cap"></div>
+
+      <!-- 頂部燈箱 -->
+      <div class="marquee">
+        <div class="marquee-brand">
+          <div class="marquee-title">Weather Store</div>
+          <div class="marquee-sub">METEO VENDING · UNIT 07</div>
+        </div>
+        <div class="marquee-meta">
+          <div id="clock-display">18:00</div>
+          <div id="pressure-display">1013 hPa</div>
+        </div>
+      </div>
+
+      <!-- 玻璃櫥窗 -->
+      <div class="display-window">
+        <div class="glass-rain-mist"></div>
+        <div class="glass-glare"></div>
+        <div id="shelves-container"></div>
+      </div>
+
+      <!-- 中段控制面板 -->
+      <div class="control-deck">
+        <div class="led-panel">
+          <div class="led-row-top">
+            <span class="led-label">CREDIT</span>
+            <span class="led-amount" id="led-credit">NT$00</span>
+          </div>
+          <div class="led-message" id="led-message">Insert coins and pick your weather</div>
+        </div>
+
+        <div class="coin-module">
+          <div class="coin-slot-wrap">
+            <button class="coin-slot-btn" id="btn-coin-slot" title="Quick insert an NT$10 coin" aria-label="Coin slot">
+              <div class="coin-slit"></div>
+            </button>
+            <span class="coin-slot-tag">Coin slot</span>
+          </div>
+          <div class="coin-slot-wrap">
+            <button class="return-lever" id="btn-coin-return" title="Return your balance" aria-label="Return lever">↺</button>
+            <span class="coin-slot-tag">Return</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部取物口 -->
+      <div class="bottom-deck">
+        <div class="pickup-chute" id="pickup-chute" role="button" tabindex="0" aria-label="Pickup slot">
+          <div class="pickup-flap">PUSH · PICK UP</div>
+          <div class="chute-can-preview" id="chute-preview"></div>
+        </div>
+        <div class="right-bay">
+          <div class="coin-return-cup" id="return-cup">CHANGE</div>
+          <div class="serial-plate">NO.07-TW</div>
+        </div>
+      </div>
+
+      <div class="machine-feet">
+        <div class="machine-foot"></div>
+        <div class="machine-foot"></div>
+      </div>
+    </section>
+
+    <!-- 側邊錢包與收藏托盤 -->
+    <aside class="side-tray" aria-label="Coins and weather collection">
+      <div class="tray-header">
+        <span class="tray-title">Your coins</span>
+        <span class="wallet-balance" id="wallet-balance">NT$150</span>
+      </div>
+
+      <div class="coin-buttons">
+        <button class="coin-btn" id="btn-insert-10">
+          <div class="coin-disc coin-10">10</div>
+          <span class="coin-caption">Insert 10</span>
+        </button>
+        <button class="coin-btn" id="btn-insert-50">
+          <div class="coin-disc coin-50">50</div>
+          <span class="coin-caption">Insert 50</span>
+        </button>
+      </div>
+
+      <button class="pocket-refill-btn" id="btn-refill">Search coat pockets (+NT$100)</button>
+
+      <div class="collection-box">
+        <div class="collection-head">
+          <span>Weather you have opened</span>
+          <span id="collection-count">0 / 9</span>
+        </div>
+        <div class="collection-dots" id="collection-dots"></div>
+      </div>
+
+      <p class="tray-tip">
+        Click a coin to insert it, then press any button with a green light. Click a colored square above to replay weather you have collected.
+      </p>
+    </aside>
+
+  </div>
+</main>
+
+<!-- 開罐檢視與釋放視窗 -->
+<div class="can-modal-backdrop" id="can-modal">
+  <div class="can-card" id="can-card">
+    <div class="can-card-glow" id="modal-glow"></div>
+    <div class="can-hero">
+      <div class="can-hero-visual" id="modal-can-art"></div>
+      <div class="can-info">
+        <div class="can-batch" id="modal-batch">LOT #A1-07</div>
+        <div class="can-name" id="modal-name">Afternoon Storm</div>
+        <div class="can-en" id="modal-en">AFTERNOON THUNDERSTORM</div>
+      </div>
+    </div>
+    <div class="can-specs">
+      <div class="spec-item">
+        <span class="spec-k">Collected in</span>
+        <span class="spec-v" id="modal-origin">Taipei Basin 15:40</span>
+      </div>
+      <div class="spec-item">
+        <span class="spec-k">Pressure / humidity</span>
+        <span class="spec-v" id="modal-metric">1004 hPa · 89%</span>
+      </div>
+      <div class="spec-item">
+        <span class="spec-k">Serving tip</span>
+        <span class="spec-v" id="modal-note">Pair with an iced Americano</span>
+      </div>
+      <div class="spec-item">
+        <span class="spec-k">Best before</span>
+        <span class="spec-v" id="modal-expiry">Until the next breeze picks up</span>
+      </div>
+    </div>
+    <div class="can-poem" id="modal-poem"></div>
+    <div class="can-actions">
+      <button class="pull-tab-btn" id="btn-pull-tab">Pull the tab · release the weather</button>
+      <button class="close-modal-btn" id="btn-close-modal">Keep it</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. 九款罐裝氣象資料庫
+     ========================================================= */
+  const WEATHERS = [
+    {
+      id: 'thunder',
+      code: 'A1',
+      name: 'Afternoon Storm',
+      en: 'AFTERNOON THUNDER',
+      price: 30,
+      origin: 'Taipei Basin · 15:42',
+      pressure: 1002,
+      metric: '1002 hPa · 92%',
+      note: 'Best enjoyed under an arcade',
+      expiry: 'Twenty minutes before it clears',
+      poem: 'The asphalt lets out a warm, earthy smell. Thunder rolls like a low drum behind the clouds and washes the heat out of the whole city.',
+      colors: { top: '#1e2c3b', bottom: '#4d677a', accent: '#7cd4ff', reflect: 'rgba(124, 212, 255, 0.25)' },
+      bodyClass: 'weather-rain',
+      icon: 'bolt'
+    },
+    {
+      id: 'sakura',
+      code: 'A2',
+      name: 'Cherry Blossoms',
+      en: 'SAKURA BREEZE',
+      price: 35,
+      origin: 'Kamo River, Kyoto · 16:55',
+      pressure: 1016,
+      metric: '1016 hPa · 58%',
+      note: 'A little cool, bring a light jacket',
+      expiry: 'Last weekend of the bloom',
+      poem: 'The half-past-three sun has a touch of peach in it. The wind turns a corner, and pink snow falls along the river without a sound.',
+      colors: { top: '#4a3552', bottom: '#e8a2ad', accent: '#ffd4df', reflect: 'rgba(255, 188, 206, 0.26)' },
+      bodyClass: '',
+      icon: 'petal'
+    },
+    {
+      id: 'snow',
+      code: 'A3',
+      name: 'First Snow',
+      en: 'MIDNIGHT FIRST SNOW',
+      price: 40,
+      origin: 'Otaru Canal · 23:18',
+      pressure: 1021,
+      metric: '1021 hPa · 74%',
+      note: 'The world goes quiet once you open it',
+      expiry: 'Until it melts at dawn',
+      poem: 'The snow has swallowed every distant car. What is left is the soft light of the machine and cold crystals landing on your shoulders.',
+      colors: { top: '#0e1726', bottom: '#273a54', accent: '#d8f0ff', reflect: 'rgba(205, 234, 255, 0.26)' },
+      bodyClass: 'weather-snow',
+      icon: 'snow'
+    },
+    {
+      id: 'cicada',
+      code: 'B1',
+      name: 'Late Summer',
+      en: 'LATE SUMMER SUN',
+      price: 25,
+      origin: 'Hengchun Old Street · 13:20',
+      pressure: 1011,
+      metric: '1011 hPa · 64%',
+      note: 'Tastes better chilled',
+      expiry: 'The last day of summer break',
+      poem: 'A few clouds sit still in a high, bright blue sky. From the shade of the trees come waves of cicadas that sound like they will never stop.',
+      colors: { top: '#2576b8', bottom: '#8fd0e8', accent: '#ffe47a', reflect: 'rgba(255, 226, 130, 0.26)' },
+      bodyClass: '',
+      icon: 'sun'
+    },
+    {
+      id: 'fog',
+      code: 'B2',
+      name: 'Harbor Fog',
+      en: 'HARBOR FOG',
+      price: 30,
+      origin: 'Off Keelung Harbor · 05:30',
+      pressure: 1015,
+      metric: '1015 hPa · 98%',
+      note: 'Contains traces of sea salt and kerosene',
+      expiry: '45 minutes after sunrise',
+      poem: 'The breakwater disappears into milky fog. Far off, a cargo ship sounds a long, gentle horn, as if calling the morning to attendance.',
+      colors: { top: '#243138', bottom: '#6d7f87', accent: '#ffcf87', reflect: 'rgba(255, 207, 135, 0.22)' },
+      bodyClass: '',
+      icon: 'fog'
+    },
+    {
+      id: 'meteor',
+      code: 'B3',
+      name: 'Meteor Shower',
+      en: 'AUTUMN METEORS',
+      price: 45,
+      origin: 'Main Peak, Mt. Hehuan · 02:11',
+      pressure: 1019,
+      metric: '1019 hPa · 42%',
+      note: 'Finish your wish within three seconds',
+      expiry: 'Tonight’s batch only',
+      poem: 'The air up here is as clear as glass. Now and then a silver line crosses the dark blue sky and leaves a crisp echo behind.',
+      colors: { top: '#080c1c', bottom: '#1b2647', accent: '#b8d7ff', reflect: 'rgba(165, 200, 255, 0.22)' },
+      bodyClass: '',
+      icon: 'star'
+    },
+    {
+      id: 'plumrain',
+      code: 'C1',
+      name: 'Rainy Window',
+      en: 'PLUM RAIN WINDOW',
+      price: 30,
+      origin: 'Jiufen · 17:08',
+      pressure: 1007,
+      metric: '1007 hPa · 95%',
+      note: 'Good for daydreaming and old records',
+      expiry: 'Good all through June',
+      poem: 'Fine, unhurried drops slide down the glass. A yellow lamp comes on inside, and time seems to get damp and slow too.',
+      colors: { top: '#1c2f33', bottom: '#435f63', accent: '#9ae2d8', reflect: 'rgba(154, 226, 216, 0.24)' },
+      bodyClass: 'weather-rain',
+      icon: 'drop'
+    },
+    {
+      id: 'aurora',
+      code: 'C2',
+      name: 'Aurora Night',
+      en: 'AURORA BOREALIS',
+      price: 60,
+      origin: 'Tromsø · 00:45',
+      pressure: 1024,
+      metric: '1024 hPa · 51%',
+      note: 'Collector’s edition · G3 geomagnetic storm',
+      expiry: 'Keeps forever on the film of memory',
+      poem: 'Curtains of jade and pale violet breathe and fold among the stars, as if the whole Arctic sky were quietly singing.',
+      colors: { top: '#06121c', bottom: '#102b38', accent: '#62f5b4', reflect: 'rgba(98, 245, 180, 0.28)' },
+      bodyClass: '',
+      icon: 'aurora'
+    },
+    {
+      id: 'sunshower',
+      code: 'C3',
+      name: 'Fox Wedding',
+      en: 'SECRET SUNSHOWER',
+      price: 50,
+      origin: 'Forest path · 16:15',
+      pressure: 1012,
+      metric: '1012 hPa · 78%',
+      note: 'Hidden item · they say a fox is getting married',
+      expiry: 'Until the rainbow fades',
+      poem: 'The sun is still golden, yet drops as bright as glass beads are falling. A faint rainbow bends at the edge of the sky.',
+      colors: { top: '#4e789c', bottom: '#f2c179', accent: '#fff0a6', reflect: 'rgba(255, 224, 140, 0.30)' },
+      bodyClass: 'weather-rain',
+      icon: 'rainbow'
+    }
+  ];
+
+  /* =========================================================
+     2. 內嵌 SVG 鋁罐繪製器
+     ========================================================= */
+  function createCanSVG(w, large = false) {
+    const uid = `${w.id}-${large ? 'lg' : 'sm'}`;
+    let motif = '';
+    switch (w.icon) {
+      case 'bolt':
+        motif = `<path d="M27 24 L21 37 H27 L23 49 L35 33 H28 L32 24 Z" fill="${w.colors.accent}" opacity="0.95"/>`;
+        break;
+      case 'petal':
+        motif = `
+          <ellipse cx="23" cy="31" rx="4.5" ry="2.4" transform="rotate(-30 23 31)" fill="${w.colors.accent}"/>
+          <ellipse cx="33" cy="37" rx="4.2" ry="2.2" transform="rotate(24 33 37)" fill="#fff" opacity="0.85"/>
+          <ellipse cx="25" cy="43" rx="3.8" ry="2" transform="rotate(-18 25 43)" fill="${w.colors.accent}" opacity="0.9"/>`;
+        break;
+      case 'snow':
+        motif = `
+          <g stroke="${w.colors.accent}" stroke-width="1.6" stroke-linecap="round">
+            <line x1="28" y1="25" x2="28" y2="45"/>
+            <line x1="19" y1="30" x2="37" y2="40"/>
+            <line x1="37" y1="30" x2="19" y2="40"/>
+          </g>
+          <circle cx="28" cy="35" r="2.2" fill="#fff"/>`;
+        break;
+      case 'sun':
+        motif = `
+          <circle cx="28" cy="35" r="7" fill="${w.colors.accent}"/>
+          <g stroke="${w.colors.accent}" stroke-width="1.5" stroke-linecap="round">
+            <line x1="28" y1="23" x2="28" y2="26"/><line x1="28" y1="44" x2="28" y2="47"/>
+            <line x1="16" y1="35" x2="19" y2="35"/><line x1="37" y1="35" x2="40" y2="35"/>
+            <line x1="20" y1="27" x2="22" y2="29"/><line x1="34" y1="41" x2="36" y2="43"/>
+            <line x1="36" y1="27" x2="34" y2="29"/><line x1="22" y1="41" x2="20" y2="43"/>
+          </g>`;
+        break;
+      case 'fog':
+        motif = `
+          <g stroke="${w.colors.accent}" stroke-width="2" stroke-linecap="round" opacity="0.9">
+            <line x1="16" y1="29" x2="36" y2="29"/>
+            <line x1="20" y1="35" x2="40" y2="35" stroke="#fff" opacity="0.75"/>
+            <line x1="15" y1="41" x2="34" y2="41"/>
+          </g>`;
+        break;
+      case 'star':
+        motif = `
+          <line x1="16" y1="43" x2="36" y2="26" stroke="${w.colors.accent}" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="36" cy="26" r="2.4" fill="#fff"/>
+          <circle cx="20" cy="28" r="1.2" fill="#fff" opacity="0.8"/>
+          <circle cx="35" cy="42" r="1.3" fill="${w.colors.accent}" opacity="0.8"/>`;
+        break;
+      case 'drop':
+        motif = `
+          <path d="M28 24 C28 24 20 34 20 39 A8 8 0 0 0 36 39 C36 34 28 24 28 24 Z" fill="${w.colors.accent}" opacity="0.9"/>
+          <path d="M25 38 A3.5 3.5 0 0 0 28 42" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>`;
+        break;
+      case 'aurora':
+        motif = `
+          <path d="M14 40 Q21 24 28 33 T42 26" fill="none" stroke="${w.colors.accent}" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M14 45 Q22 31 30 38 T42 32" fill="none" stroke="#a68cff" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>`;
+        break;
+      case 'rainbow':
+        motif = `
+          <path d="M16 41 A12 12 0 0 1 40 41" fill="none" stroke="#ff9aa2" stroke-width="2.2"/>
+          <path d="M19 41 A9 9 0 0 1 37 41" fill="none" stroke="#ffe58f" stroke-width="2.2"/>
+          <path d="M22 41 A6 6 0 0 1 34 41" fill="none" stroke="#8de8ff" stroke-width="2.2"/>
+          <circle cx="28" cy="26" r="2.5" fill="#fff6c2"/>`;
+        break;
+    }
+
+    return `
+      <svg class="can-svg" viewBox="0 0 56 84" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="bg-${uid}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="${w.colors.top}"/>
+            <stop offset="100%" stop-color="${w.colors.bottom}"/>
+          </linearGradient>
+          <linearGradient id="shine-${uid}" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="rgba(0,0,0,0.28)"/>
+            <stop offset="22%" stop-color="rgba(255,255,255,0.28)"/>
+            <stop offset="44%" stop-color="rgba(255,255,255,0.04)"/>
+            <stop offset="82%" stop-color="rgba(0,0,0,0.12)"/>
+            <stop offset="100%" stop-color="rgba(0,0,0,0.34)"/>
+          </linearGradient>
+          <linearGradient id="rim-${uid}" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#8c9498"/>
+            <stop offset="30%" stop-color="#f2f6f8"/>
+            <stop offset="65%" stop-color="#b5bec2"/>
+            <stop offset="100%" stop-color="#757d82"/>
+          </linearGradient>
+        </defs>
+        <!-- 罐身上蓋與捲邊 -->
+        <path d="M11 10 L14 5 H42 L45 10 Z" fill="url(#rim-${uid})"/>
+        <rect x="9" y="10" width="38" height="3.5" rx="1.5" fill="url(#rim-${uid})"/>
+        <!-- 罐身主體 -->
+        <rect x="8" y="13" width="40" height="62" rx="4" fill="url(#bg-${uid})"/>
+        <!-- 標籤裝飾線 -->
+        <rect x="8" y="54" width="40" height="16" fill="rgba(10,14,18,0.26)"/>
+        <text x="28" y="64" text-anchor="middle" fill="rgba(255,255,255,0.9)" font-size="6.4" font-family="monospace" letter-spacing="0.8">${w.code}·METEO</text>
+        <!-- 圖騰 -->
+        ${motif}
+        <!-- 金屬反光 -->
+        <rect x="8" y="13" width="40" height="62" rx="4" fill="url(#shine-${uid})"/>
+        <!-- 底部捲邊 -->
+        <path d="M10 75 H46 L43 79 H13 Z" fill="url(#rim-${uid})"/>
+      </svg>
+    `;
+  }
+
+  /* =========================================================
+     3. Web Audio API 全程序合成音效與天氣聲景引擎
+     ========================================================= */
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.muted = false;
+      this.noiseBuffer = null;
+      this.activeNodes = [];
+      this.activeTimers = [];
+      this.ambienceGain = null;
+    }
+
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.85;
+      this.master.connect(this.ctx.destination);
+
+      // 建立 3 秒共用的白噪音緩衝區
+      const len = this.ctx.sampleRate * 3;
+      this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+    }
+
+    setMuted(muted) {
+      this.muted = muted;
+      if (this.master && this.ctx) {
+        this.master.gain.setTargetAtTime(muted ? 0 : 0.85, this.ctx.currentTime, 0.08);
+      }
+    }
+
+    // 工具：建立循環噪音源
+    createNoiseSource() {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+      return src;
+    }
+
+    // --- 互動音效 SFX ---
+
+    playCoin(pitchScale = 1) {
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const freqs = [2420 * pitchScale, 4180 * pitchScale, 6290 * pitchScale];
+
+      // 兩次微小金屬彈跳（落入與碰底）
+      [0, 0.065].forEach((offset, idx) => {
+        freqs.forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f * (idx === 1 ? 1.03 : 1), now + offset);
+          const amp = (idx === 0 ? 0.09 : 0.055) / (i + 1);
+          g.gain.setValueAtTime(0.0001, now + offset);
+          g.gain.linearRampToValueAtTime(amp, now + offset + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.32 - i * 0.05);
+          osc.connect(g);
+          g.connect(this.master);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.36);
+        });
+      });
+    }
+
+    playButtonClick(allowed = true) {
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+
+      // 塑膠微動開關喀噠聲
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(allowed ? 520 : 210, now);
+      osc.frequency.exponentialRampToValueAtTime(allowed ? 140 : 120, now + 0.045);
+      g.gain.setValueAtTime(0.16, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now);
+      osc.stop(now + 0.06);
+
+      if (!allowed) {
+        // 餘額不足雙短音
+        const b = this.ctx.createOscillator();
+        const bg = this.ctx.createGain();
+        b.type = 'sine';
+        b.frequency.setValueAtTime(320, now + 0.06);
+        bg.gain.setValueAtTime(0.07, now + 0.06);
+        bg.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        b.connect(bg);
+        bg.connect(this.master);
+        b.start(now + 0.06);
+        b.stop(now + 0.17);
+      }
+    }
+
+    playDispense() {
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+
+      // 1. 馬達轉動低鳴 (0.0s ~ 0.38s)
+      const motor = this.ctx.createOscillator();
+      const mf = this.ctx.createBiquadFilter();
+      const mg = this.ctx.createGain();
+      motor.type = 'sawtooth';
+      motor.frequency.setValueAtTime(92, now);
+      motor.frequency.linearRampToValueAtTime(118, now + 0.32);
+      mf.type = 'lowpass';
+      mf.frequency.value = 280;
+      mg.gain.setValueAtTime(0.001, now);
+      mg.gain.linearRampToValueAtTime(0.09, now + 0.06);
+      mg.gain.linearRampToValueAtTime(0.07, now + 0.32);
+      mg.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      motor.connect(mf);
+      mf.connect(mg);
+      mg.connect(this.master);
+      motor.start(now);
+      motor.stop(now + 0.44);
+
+      // 2. 罐子墜落撞擊取物口 (0.42s & 0.54s 彈跳)
+      [0.42, 0.54].forEach((t, i) => {
+        const thud = this.ctx.createOscillator();
+        const tg = this.ctx.createGain();
+        thud.type = 'sine';
+        thud.frequency.setValueAtTime(i === 0 ? 155 : 190, now + t);
+        thud.frequency.exponentialRampToValueAtTime(48, now + t + 0.11);
+        tg.gain.setValueAtTime(i === 0 ? 0.32 : 0.14, now + t);
+        tg.gain.exponentialRampToValueAtTime(0.001, now + t + 0.12);
+        thud.connect(tg);
+        tg.connect(this.master);
+        thud.start(now + t);
+        thud.stop(now + t + 0.14);
+
+        // 鋁罐金屬空腔共鳴
+        const clank = this.ctx.createOscillator();
+        const cg = this.ctx.createGain();
+        clank.type = 'triangle';
+        clank.frequency.setValueAtTime(i === 0 ? 780 : 920, now + t);
+        cg.gain.setValueAtTime(i === 0 ? 0.08 : 0.04, now + t);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + t + 0.09);
+        clank.connect(cg);
+        cg.connect(this.master);
+        clank.start(now + t);
+        clank.stop(now + t + 0.1);
+      });
+    }
+
+    playCanOpen() {
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+
+      // 1. 拉環折斷清脆金屬「喀」
+      const snap = this.ctx.createOscillator();
+      const sg = this.ctx.createGain();
+      snap.type = 'triangle';
+      snap.frequency.setValueAtTime(3400, now);
+      snap.frequency.exponentialRampToValueAtTime(1100, now + 0.035);
+      sg.gain.setValueAtTime(0.18, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      snap.connect(sg);
+      sg.connect(this.master);
+      snap.start(now);
+      snap.stop(now + 0.05);
+
+      // 2. 氣壓釋放「嘶——」
+      const hiss = this.createNoiseSource();
+      const bp = this.ctx.createBiquadFilter();
+      const hg = this.ctx.createGain();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(5800, now + 0.03);
+      bp.frequency.exponentialRampToValueAtTime(2200, now + 0.72);
+      bp.Q.value = 1.4;
+      hg.gain.setValueAtTime(0.001, now + 0.03);
+      hg.gain.linearRampToValueAtTime(0.24, now + 0.06);
+      hg.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+      hiss.connect(bp);
+      bp.connect(hg);
+      hg.connect(this.master);
+      hiss.start(now + 0.03);
+      hiss.stop(now + 0.82);
+    }
+
+    playCoinReturn(count = 3) {
+      const n = Math.min(5, Math.max(1, count));
+      for (let i = 0; i < n; i++) {
+        setTimeout(() => this.playCoin(0.92 + Math.random() * 0.18), i * 85);
+      }
+    }
+
+    // --- 天氣聲景管理 ---
+
+    stopAmbience() {
+      this.activeTimers.forEach(id => clearInterval(id));
+      this.activeTimers = [];
+
+      if (this.ambienceGain && this.ctx) {
+        const oldGain = this.ambienceGain;
+        const oldNodes = this.activeNodes;
+        const now = this.ctx.currentTime;
+        oldGain.gain.cancelScheduledValues(now);
+        oldGain.gain.setValueAtTime(oldGain.gain.value, now);
+        oldGain.gain.linearRampToValueAtTime(0.0001, now + 0.9);
+        setTimeout(() => {
+          oldNodes.forEach(node => {
+            try { if (node.stop) node.stop(); } catch (_) {}
+            try { node.disconnect(); } catch (_) {}
+          });
+          try { oldGain.disconnect(); } catch (_) {}
+        }, 1050);
+      }
+      this.activeNodes = [];
+      this.ambienceGain = null;
+    }
+
+    startWeather(id, onEvent) {
+      this.init();
+      this.stopAmbience();
+      if (!this.ctx || !id) return;
+
+      const now = this.ctx.currentTime;
+      const bus = this.ctx.createGain();
+      bus.gain.setValueAtTime(0.0001, now);
+      bus.gain.linearRampToValueAtTime(1.0, now + 1.4);
+      bus.connect(this.master);
+      this.ambienceGain = bus;
+
+      const track = (node) => { this.activeNodes.push(node); return node; };
+      const addTimer = (fn, ms) => { const t = setInterval(fn, ms); this.activeTimers.push(t); return t; };
+
+      // 輔助：持續濾波噪音層
+      const addNoiseLayer = (type, freq, q, gainVal, lfoRate = 0, lfoDepth = 0) => {
+        const src = track(this.createNoiseSource());
+        const flt = track(this.ctx.createBiquadFilter());
+        const g = track(this.ctx.createGain());
+        flt.type = type;
+        flt.frequency.value = freq;
+        flt.Q.value = q;
+        g.gain.value = gainVal;
+        src.connect(flt);
+        flt.connect(g);
+        g.connect(bus);
+        src.start(now);
+
+        if (lfoRate > 0) {
+          const lfo = track(this.ctx.createOscillator());
+          const lg = track(this.ctx.createGain());
+          lfo.frequency.value = lfoRate;
+          lg.gain.value = lfoDepth;
+          lfo.connect(lg);
+          lg.connect(flt.frequency);
+          lfo.start(now);
+        }
+        return { flt, g };
+      };
+
+      // 輔助：單次樂音
+      const playTone = (freq, dur, vol, type = 'sine', attack = 0.015) => {
+        if (!this.ctx || !this.ambienceGain) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + attack);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(g);
+        g.connect(bus);
+        osc.start(t);
+        osc.stop(t + dur + 0.05);
+      };
+
+      if (id === 'thunder') {
+        addNoiseLayer('bandpass', 1250, 0.7, 0.14);
+        addNoiseLayer('lowpass', 420, 0.6, 0.12);
+
+        const triggerThunder = () => {
+          if (onEvent) onEvent('lightning');
+          const t = this.ctx.currentTime + 0.25;
+          const src = this.createNoiseSource();
+          const lp = this.ctx.createBiquadFilter();
+          const g = this.ctx.createGain();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(160, t);
+          lp.frequency.exponentialRampToValueAtTime(52, t + 2.8);
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.45, t + 0.18);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 3.2);
+          src.connect(lp);
+          lp.connect(g);
+          g.connect(bus);
+          src.start(t);
+          src.stop(t + 3.3);
+        };
+        setTimeout(() => { if (this.ambienceGain === bus) triggerThunder(); }, 900);
+        addTimer(() => { if (Math.random() < 0.72) triggerThunder(); }, 5200);
+      }
+      else if (id === 'sakura') {
+        addNoiseLayer('bandpass', 620, 1.8, 0.055, 0.14, 240);
+        const furinNotes = [1046.5, 1174.6, 1318.5, 1568.0, 1760.0, 2093.0];
+        const chime = () => {
+          const f = furinNotes[Math.floor(Math.random() * furinNotes.length)];
+          playTone(f, 2.2, 0.04, 'sine', 0.005);
+          playTone(f * 2.76, 0.9, 0.012, 'sine', 0.003);
+        };
+        setTimeout(() => { if (this.ambienceGain === bus) chime(); }, 700);
+        addTimer(() => { if (Math.random() < 0.65) chime(); }, 2200);
+      }
+      else if (id === 'snow') {
+        addNoiseLayer('lowpass', 320, 0.9, 0.06, 0.09, 110);
+        const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1318.51];
+        const sparkle = () => {
+          const f = notes[Math.floor(Math.random() * notes.length)];
+          playTone(f, 2.8, 0.028, 'sine', 0.02);
+        };
+        setTimeout(() => { if (this.ambienceGain === bus) sparkle(); }, 800);
+        addTimer(() => { if (Math.random() < 0.68) sparkle(); }, 2400);
+      }
+      else if (id === 'cicada') {
+        // 暖風底噪 + 夏日蟬鳴高頻調變
+        addNoiseLayer('bandpass', 520, 0.9, 0.035, 0.18, 140);
+        const src = track(this.createNoiseSource());
+        const bp = track(this.ctx.createBiquadFilter());
+        const g = track(this.ctx.createGain());
+        bp.type = 'bandpass';
+        bp.frequency.value = 4600;
+        bp.Q.value = 5.5;
+        g.gain.value = 0.032;
+
+        // 蟬鳴顫音 LFO
+        const lfo = track(this.ctx.createOscillator());
+        const lg = track(this.ctx.createGain());
+        lfo.frequency.value = 14;
+        lg.gain.value = 0.018;
+        lfo.connect(lg);
+        lg.connect(g.gain);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(bus);
+        src.start(now);
+        lfo.start(now);
+
+        // 蟬聲遠近起伏
+        addTimer(() => {
+          const t = this.ctx.currentTime;
+          bp.frequency.setTargetAtTime(4200 + Math.random() * 900, t, 0.6);
+        }, 2800);
+      }
+      else if (id === 'fog') {
+        // 緩慢潮汐呼吸 + 遠方港灣霧笛
+        addNoiseLayer('lowpass', 280, 0.7, 0.11, 0.12, 130);
+        const horn = () => {
+          const t = this.ctx.currentTime;
+          [98, 146.83].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const lp = this.ctx.createBiquadFilter();
+            const g = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.value = freq;
+            lp.type = 'lowpass';
+            lp.frequency.value = 260;
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.linearRampToValueAtTime(idx === 0 ? 0.06 : 0.035, t + 0.8);
+            g.gain.setValueAtTime(idx === 0 ? 0.055 : 0.03, t + 2.2);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 4.0);
+            osc.connect(lp);
+            lp.connect(g);
+            g.connect(bus);
+            osc.start(t);
+            osc.stop(t + 4.1);
+          });
+        };
+        setTimeout(() => { if (this.ambienceGain === bus) horn(); }, 1000);
+        addTimer(horn, 8600);
+      }
+      else if (id === 'meteor') {
+        // 靜謐秋夜蟲鳴 + 流星劃過時的玻璃琴微響
+        addNoiseLayer('lowpass', 220, 0.8, 0.03);
+        const chirp = () => {
+          const t = this.ctx.currentTime;
+          for (let i = 0; i < 3; i++) {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = 4150 + (i % 2) * 80;
+            g.gain.setValueAtTime(0.0001, t + i * 0.07);
+            g.gain.linearRampToValueAtTime(0.015, t + i * 0.07 + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.07 + 0.055);
+            osc.connect(g);
+            g.connect(bus);
+            osc.start(t + i * 0.07);
+            osc.stop(t + i * 0.07 + 0.06);
+          }
+        };
+        addTimer(() => { if (Math.random() < 0.65) chirp(); }, 1800);
+        addTimer(() => {
+          if (Math.random() < 0.55) {
+            if (onEvent) onEvent('meteor');
+            const f = [1174.6, 1396.9, 1760, 2093][Math.floor(Math.random() * 4)];
+            playTone(f, 1.9, 0.03, 'sine', 0.01);
+          }
+        }, 2600);
+      }
+      else if (id === 'plumrain') {
+        addNoiseLayer('bandpass', 950, 0.85, 0.11);
+        addNoiseLayer('lowpass', 360, 0.7, 0.07);
+        // 偶爾窗簷滴水聲
+        addTimer(() => {
+          if (Math.random() < 0.6) {
+            const t = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            const base = 750 + Math.random() * 550;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(base, t);
+            osc.frequency.exponentialRampToValueAtTime(base * 1.45, t + 0.075);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.linearRampToValueAtTime(0.04, t + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+            osc.connect(g);
+            g.connect(bus);
+            osc.start(t);
+            osc.stop(t + 0.1);
+          }
+        }, 1250);
+      }
+      else if (id === 'aurora') {
+        // 寬廣和聲極光音墊
+        const freqs = [130.81, 196.0, 246.94, 293.66, 392.0];
+        freqs.forEach((f, idx) => {
+          const osc = track(this.ctx.createOscillator());
+          const lp = track(this.ctx.createBiquadFilter());
+          const g = track(this.ctx.createGain());
+          osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.value = f;
+          osc.detune.value = (idx - 2) * 5;
+          lp.type = 'lowpass';
+          lp.frequency.value = 600;
+          g.gain.value = 0.028 / (1 + idx * 0.2);
+
+          const lfo = track(this.ctx.createOscillator());
+          const lg = track(this.ctx.createGain());
+          lfo.frequency.value = 0.08 + idx * 0.03;
+          lg.gain.value = 240;
+          lfo.connect(lg);
+          lg.connect(lp.frequency);
+
+          osc.connect(lp);
+          lp.connect(g);
+          g.connect(bus);
+          osc.start(now);
+          lfo.start(now);
+        });
+        addTimer(() => {
+          if (Math.random() < 0.5) {
+            const notes = [1046.5, 1318.5, 1568, 1975.5];
+            playTone(notes[Math.floor(Math.random() * notes.length)], 3.2, 0.018, 'sine', 0.35);
+          }
+        }, 2900);
+      }
+      else if (id === 'sunshower') {
+        addNoiseLayer('bandpass', 1850, 0.9, 0.085);
+        const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+        addTimer(() => {
+          if (Math.random() < 0.72) {
+            const f = pentatonic[Math.floor(Math.random() * pentatonic.length)];
+            playTone(f, 1.3, 0.032, 'triangle', 0.008);
+          }
+        }, 950);
+      }
+    }
+  }
+
+  const sound = new SoundEngine();
+
+  /* =========================================================
+     4. 全螢幕 Canvas 大氣粒子與天空渲染引擎
+     ========================================================= */
+  class SkyRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.mode = 'dusk';
+      this.w = 0;
+      this.h = 0;
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.particles = [];
+      this.meteors = [];
+      this.stars = [];
+      this.time = 0;
+      this.fogAngle = 0;
+
+      this.resize();
+      window.addEventListener('resize', () => this.resize());
+      this.seedStars();
+      this.loop();
+    }
+
+    resize() {
+      this.w = window.innerWidth;
+      this.h = window.innerHeight;
+      this.canvas.width = Math.floor(this.w * this.dpr);
+      this.canvas.height = Math.floor(this.h * this.dpr);
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      this.seedStars();
+      this.seedParticles();
+    }
+
+    seedStars() {
+      this.stars = [];
+      const count = Math.floor((this.w * this.h) / 9000);
+      for (let i = 0; i < Math.min(180, count); i++) {
+        this.stars.push({
+          x: Math.random() * this.w,
+          y: Math.random() * this.h * 0.78,
+          r: 0.6 + Math.random() * 1.4,
+          phase: Math.random() * Math.PI * 2,
+          speed: 0.015 + Math.random() * 0.03
+        });
+      }
+    }
+
+    setMode(mode) {
+      this.mode = mode || 'dusk';
+      this.meteors = [];
+      this.seedParticles();
+    }
+
+    triggerLightning() {
+      const el = document.getElementById('flash-overlay');
+      el.style.background = 'rgba(225, 240, 255, 0.45)';
+      setTimeout(() => { el.style.background = 'rgba(225, 240, 255, 0.08)'; }, 70);
+      setTimeout(() => { el.style.background = 'rgba(225, 240, 255, 0.34)'; }, 130);
+      setTimeout(() => { el.style.background = 'rgba(225, 240, 255, 0)'; }, 240);
+    }
+
+    spawnMeteor() {
+      this.meteors.push({
+        x: this.w * (0.2 + Math.random() * 0.75),
+        y: this.h * (0.04 + Math.random() * 0.32),
+        vx: -(7 + Math.random() * 6),
+        vy: 3.5 + Math.random() * 3.5,
+        life: 1.0,
+        len: 75 + Math.random() * 65
+      });
+    }
+
+    seedParticles() {
+      this.particles = [];
+      const m = this.mode;
+      let count = 0;
+      if (m === 'thunder') count = 210;
+      else if (m === 'plumrain') count = 130;
+      else if (m === 'sunshower') count = 110;
+      else if (m === 'snow') count = 135;
+      else if (m === 'sakura') count = 65;
+      else if (m === 'cicada') count = 42;
+      else if (m === 'fog') count = 16;
+      else if (m === 'dusk') count = 22;
+
+      for (let i = 0; i < count; i++) {
+        this.particles.push({
+          x: Math.random() * this.w,
+          y: Math.random() * this.h,
+          vx: (Math.random() - 0.5) * 1.2,
+          vy: 1 + Math.random() * 3,
+          size: 1.5 + Math.random() * 4,
+          alpha: 0.25 + Math.random() * 0.65,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.05,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    getSkyPalette() {
+      switch (this.mode) {
+        case 'thunder': return ['#0e1520', '#1d2b3a', '#293845'];
+        case 'sakura': return ['#2d2238', '#7a4d68', '#e6a5ab'];
+        case 'snow': return ['#09101c', '#16243a', '#253752'];
+        case 'cicada': return ['#1a69b5', '#52a7dc', '#b8e2f2'];
+        case 'fog': return ['#1d282e', '#465861', '#7d8e96'];
+        case 'meteor': return ['#050814', '#0e1833', '#1c2b4f'];
+        case 'plumrain': return ['#162428', '#2a4146', '#425b5f'];
+        case 'aurora': return ['#040b14', '#0a1d2b', '#122f3c'];
+        case 'sunshower': return ['#2c699a', '#6ea4bf', '#f5c77e'];
+        default: return ['#121826', '#262d42', '#524459']; // dusk
+      }
+    }
+
+    draw() {
+      const ctx = this.ctx;
+      const w = this.w;
+      const h = this.h;
+      this.time += 0.016;
+
+      // 1. 天空漸層
+      const pal = this.getSkyPalette();
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, pal[0]);
+      grad.addColorStop(0.55, pal[1]);
+      grad.addColorStop(1, pal[2]);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. 特殊天空背景元素
+      if (this.mode === 'meteor' || this.mode === 'aurora' || this.mode === 'snow' || this.mode === 'dusk') {
+        const starAlphaScale = this.mode === 'dusk' ? 0.45 : 1;
+        this.stars.forEach(s => {
+          s.phase += s.speed;
+          const a = (0.3 + 0.7 * (0.5 + 0.5 * Math.sin(s.phase))) * starAlphaScale;
+          ctx.fillStyle = `rgba(240, 248, 255, ${a.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      if (this.mode === 'aurora') {
+        this.drawAurora(ctx, w, h);
+      }
+
+      if (this.mode === 'cicada' || this.mode === 'sunshower') {
+        // 陽光暖暈
+        const sx = w * 0.78;
+        const sy = h * 0.18;
+        const sunGrad = ctx.createRadialGradient(sx, sy, 8, sx, sy, Math.max(w, h) * 0.42);
+        sunGrad.addColorStop(0, 'rgba(255, 248, 205, 0.75)');
+        sunGrad.addColorStop(0.25, 'rgba(255, 226, 148, 0.28)');
+        sunGrad.addColorStop(1, 'rgba(255, 220, 140, 0)');
+        ctx.fillStyle = sunGrad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      if (this.mode === 'sunshower') {
+        // 淡淡彩虹弧線
+        const cx = w * 0.5;
+        const cy = h * 0.92;
+        const baseR = Math.min(w, h) * 0.72;
+        const bands = [
+          'rgba(255, 130, 140, 0.13)',
+          'rgba(255, 195, 110, 0.13)',
+          'rgba(255, 240, 130, 0.12)',
+          'rgba(140, 235, 175, 0.12)',
+          'rgba(130, 200, 255, 0.13)',
+          'rgba(180, 145, 255, 0.11)'
+        ];
+        bands.forEach((col, i) => {
+          ctx.beginPath();
+          ctx.arc(cx, cy, baseR - i * 10, Math.PI * 1.12, Math.PI * 1.88);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 10;
+          ctx.stroke();
+        });
+      }
+
+      if (this.mode === 'fog') {
+        // 遠處燈塔光束緩慢掃過
+        this.fogAngle += 0.008;
+        const lx = w * 0.16;
+        const ly = h * 0.58;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(Math.sin(this.fogAngle) * 0.35 - 0.18);
+        const beam = ctx.createLinearGradient(0, 0, w * 0.75, 0);
+        beam.addColorStop(0, 'rgba(255, 224, 155, 0.26)');
+        beam.addColorStop(1, 'rgba(255, 224, 155, 0)');
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(0, -4);
+        ctx.lineTo(w * 0.75, -90);
+        ctx.lineTo(w * 0.75, 90);
+        ctx.lineTo(0, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 3. 前景天氣粒子
+      this.drawParticles(ctx, w, h);
+
+      // 4. 流星
+      if (this.mode === 'meteor') {
+        for (let i = this.meteors.length - 1; i >= 0; i--) {
+          const m = this.meteors[i];
+          m.x += m.vx;
+          m.y += m.vy;
+          m.life -= 0.018;
+          if (m.life <= 0) {
+            this.meteors.splice(i, 1);
+            continue;
+          }
+          const mg = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 9, m.y - m.vy * 9);
+          mg.addColorStop(0, `rgba(255, 255, 255, ${m.life})`);
+          mg.addColorStop(1, 'rgba(160, 210, 255, 0)');
+          ctx.strokeStyle = mg;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(m.x, m.y);
+          ctx.lineTo(m.x - m.vx * 9, m.y - m.vy * 9);
+          ctx.stroke();
+        }
+      }
+    }
+
+    drawAurora(ctx, w, h) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let b = 0; b < 3; b++) {
+        ctx.beginPath();
+        const baseY = h * (0.22 + b * 0.09);
+        ctx.moveTo(0, baseY);
+        for (let x = 0; x <= w; x += 28) {
+          const wave = Math.sin(x * 0.004 + this.time * (0.5 + b * 0.15) + b * 2) * 38
+                     + Math.cos(x * 0.008 - this.time * 0.3) * 18;
+          ctx.lineTo(x, baseY + wave);
+        }
+        ctx.lineTo(w, baseY + 180);
+        ctx.lineTo(0, baseY + 180);
+        ctx.closePath();
+
+        const g = ctx.createLinearGradient(0, baseY - 40, 0, baseY + 160);
+        if (b === 1) {
+          g.addColorStop(0, 'rgba(155, 110, 255, 0)');
+          g.addColorStop(0.35, 'rgba(130, 120, 255, 0.24)');
+          g.addColorStop(1, 'rgba(70, 240, 175, 0)');
+        } else {
+          g.addColorStop(0, 'rgba(80, 255, 185, 0)');
+          g.addColorStop(0.32, 'rgba(72, 245, 178, 0.26)');
+          g.addColorStop(1, 'rgba(30, 170, 190, 0)');
+        }
+        ctx.fillStyle = g;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawParticles(ctx, w, h) {
+      const m = this.mode;
+      for (const p of this.particles) {
+        if (m === 'thunder' || m === 'plumrain' || m === 'sunshower') {
+          const slant = m === 'thunder' ? -3.4 : -1.1;
+          const speed = m === 'thunder' ? 14 : (m === 'sunshower' ? 9.5 : 7.5);
+          const len = m === 'thunder' ? 22 : 14;
+          p.x += slant;
+          p.y += speed + p.vy;
+          if (p.y > h) { p.y = -20; p.x = Math.random() * (w + 120); }
+          if (p.x < -40) { p.x = w + 20; }
+
+          ctx.strokeStyle = m === 'sunshower'
+            ? `rgba(255, 246, 200, ${p.alpha * 0.72})`
+            : `rgba(195, 224, 248, ${p.alpha * 0.55})`;
+          ctx.lineWidth = m === 'thunder' ? 1.35 : 1;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + slant * (len / speed), p.y + len);
+          ctx.stroke();
+        }
+        else if (m === 'snow') {
+          p.phase += 0.02;
+          p.x += Math.sin(p.phase) * 0.65 + 0.15;
+          p.y += 0.6 + p.size * 0.28;
+          if (p.y > h + 10) { p.y = -10; p.x = Math.random() * w; }
+          if (p.x > w + 10) p.x = -10;
+          ctx.fillStyle = `rgba(240, 248, 255, ${p.alpha * 0.85})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        else if (m === 'sakura') {
+          p.phase += 0.025;
+          p.rot += p.vrot;
+          p.x += -1.2 + Math.sin(p.phase) * 0.9;
+          p.y += 0.85 + p.size * 0.22;
+          if (p.y > h + 16) { p.y = -16; p.x = Math.random() * (w + 100); }
+          if (p.x < -20) p.x = w + 16;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = `rgba(255, 206, 220, ${p.alpha * 0.85})`;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size * 1.25, p.size * 0.65, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        else if (m === 'fog') {
+          p.x += 0.25 + p.vx * 0.2;
+          if (p.x > w + 260) p.x = -260;
+          const r = 130 + p.size * 42;
+          const fg = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, r);
+          fg.addColorStop(0, `rgba(218, 228, 232, ${p.alpha * 0.14})`);
+          fg.addColorStop(1, 'rgba(218, 228, 232, 0)');
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        else if (m === 'cicada' || m === 'dusk') {
+          p.phase += 0.018;
+          p.x += Math.cos(p.phase) * 0.25;
+          p.y -= 0.18 + p.size * 0.05;
+          if (p.y < -10) { p.y = h + 10; p.x = Math.random() * w; }
+          const a = p.alpha * (0.4 + 0.6 * Math.sin(p.phase * 1.5)) * (m === 'dusk' ? 0.32 : 0.65);
+          ctx.fillStyle = m === 'cicada'
+            ? `rgba(255, 248, 205, ${a})`
+            : `rgba(255, 222, 175, ${a})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    loop() {
+      this.draw();
+      requestAnimationFrame(() => this.loop());
+    }
+  }
+
+  /* =========================================================
+     5. 應用程式狀態與互動邏輯
+     ========================================================= */
+  const state = {
+    wallet: 150,
+    credit: 0,
+    dispensing: false,
+    canInChute: null,
+    inspectingWeather: null,
+    activeWeather: null,
+    collected: new Set()
+  };
+
+  const sky = new SkyRenderer(document.getElementById('sky-canvas'));
+
+  // DOM 參考
+  const shelvesEl = document.getElementById('shelves-container');
+  const ledCreditEl = document.getElementById('led-credit');
+  const ledMsgEl = document.getElementById('led-message');
+  const walletEl = document.getElementById('wallet-balance');
+  const chuteEl = document.getElementById('pickup-chute');
+  const chutePreviewEl = document.getElementById('chute-preview');
+  const modalBackdrop = document.getElementById('can-modal');
+  const canCard = document.getElementById('can-card');
+  const collectionDotsEl = document.getElementById('collection-dots');
+  const collectionCountEl = document.getElementById('collection-count');
+  const statusDotEl = document.getElementById('status-dot');
+  const statusTitleEl = document.getElementById('status-title');
+  const statusSubEl = document.getElementById('status-sub');
+  const pressureEl = document.getElementById('pressure-display');
+  const clockEl = document.getElementById('clock-display');
+  const toastEl = document.getElementById('toast');
+  const btnSound = document.getElementById('btn-sound');
+
+  let toastTimer = null;
+  function showToast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  function setLedMessage(text) {
+    ledMsgEl.textContent = text;
+  }
+
+  // 更新時間顯示
+  function updateClock() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    clockEl.textContent = `${hh}:${mm}`;
+  }
+  updateClock();
+  setInterval(updateClock, 15000);
+
+  // 渲染三層貨架
+  function buildShelves() {
+    shelvesEl.innerHTML = '';
+    for (let row = 0; row < 3; row++) {
+      const shelf = document.createElement('div');
+      shelf.className = 'shelf';
+      for (let col = 0; col < 3; col++) {
+        const w = WEATHERS[row * 3 + col];
+        const slot = document.createElement('div');
+        slot.className = 'slot';
+        slot.dataset.id = w.id;
+        slot.innerHTML = `
+          <div class="collected-mark" title="Collected">✓</div>
+          <div class="can-stage" title="${w.name}（NT$${w.price}）">
+            ${createCanSVG(w, false)}
+          </div>
+          <div class="slot-label">
+            <span class="slot-name">${w.name}</span>
+            <span class="slot-price">$${w.price}</span>
+          </div>
+          <button class="select-btn" data-id="${w.id}" aria-label="Buy ${w.name} NT$${w.price}">
+            <span class="btn-code">${w.code}</span>
+            <span class="btn-led"></span>
+          </button>
+        `;
+        // 點罐子或按鈕都能選購
+        slot.querySelector('.can-stage').addEventListener('click', () => handleSelect(w));
+        slot.querySelector('.select-btn').addEventListener('click', () => handleSelect(w));
+        shelf.appendChild(slot);
+      }
+      shelvesEl.appendChild(shelf);
+    }
+  }
+
+  // 渲染收藏色塊
+  function buildCollectionDots() {
+    collectionDotsEl.innerHTML = '';
+    WEATHERS.forEach(w => {
+      const dot = document.createElement('div');
+      dot.className = 'col-dot';
+      dot.dataset.id = w.id;
+      dot.title = 'Weather not opened yet';
+      dot.addEventListener('click', () => {
+        if (!state.collected.has(w.id)) return;
+        sound.playButtonClick(true);
+        openCanModal(w, true);
+      });
+      collectionDotsEl.appendChild(dot);
+    });
+  }
+
+  function updateUI() {
+    ledCreditEl.textContent = `NT$${String(state.credit).padStart(2, '0')}`;
+    walletEl.textContent = `NT$${state.wallet}`;
+
+    // 更新按鈕亮燈與收藏狀態
+    WEATHERS.forEach(w => {
+      const slot = shelvesEl.querySelector(`.slot[data-id="${w.id}"]`);
+      const btn = slot.querySelector('.select-btn');
+      const canBuy = state.credit >= w.price && !state.dispensing && !state.canInChute;
+      btn.classList.toggle('affordable', canBuy);
+      btn.classList.toggle('active-weather', state.activeWeather && state.activeWeather.id === w.id);
+      slot.classList.toggle('collected', state.collected.has(w.id));
+
+      const dot = collectionDotsEl.querySelector(`.col-dot[data-id="${w.id}"]`);
+      if (state.collected.has(w.id)) {
+        dot.classList.add('unlocked');
+        dot.style.background = `linear-gradient(145deg, ${w.colors.accent}, ${w.colors.bottom})`;
+        dot.title = `${w.name} (click to replay)`;
+      }
+    });
+
+    collectionCountEl.textContent = `${state.collected.size} / ${WEATHERS.length}`;
+
+    // 取物口顯示
+    if (state.canInChute) {
+      chuteEl.classList.add('has-can');
+      chutePreviewEl.innerHTML = `
+        <div style="width:26px;height:40px;display:flex;align-items:center;">${createCanSVG(state.canInChute, false)}</div>
+        <span class="chute-hint">Take out “${state.canInChute.name}”</span>
+      `;
+    } else {
+      chuteEl.classList.remove('has-can');
+      chutePreviewEl.innerHTML = '';
+    }
+  }
+
+  // 投幣
+  function insertCoin(amount) {
+    if (state.dispensing) return;
+    if (state.wallet < amount) {
+      sound.playButtonClick(false);
+      setLedMessage('Not enough coins. Try your coat pockets');
+      showToast('You are short on coins. Click “Search coat pockets” to find some more');
+      return;
+    }
+    if (state.credit + amount > 200) {
+      sound.playButtonClick(false);
+      setLedMessage('The machine can’t take any more coins');
+      return;
+    }
+    state.wallet -= amount;
+    state.credit += amount;
+    sound.playCoin(amount === 50 ? 0.86 : 1.05);
+    setLedMessage(`NT$${amount} in · press a lit button`);
+    updateUI();
+  }
+
+  // 退幣
+  function returnCoins() {
+    if (state.credit <= 0 || state.dispensing) {
+      sound.playButtonClick(false);
+      return;
+    }
+    const refunded = state.credit;
+    state.wallet += refunded;
+    state.credit = 0;
+    sound.playCoinReturn(Math.ceil(refunded / 15));
+    setLedMessage(`NT$${refunded} returned`);
+    showToast(`Clink! NT$${refunded} came back`);
+    updateUI();
+  }
+
+  // 選購天氣罐
+  function handleSelect(w) {
+    if (state.dispensing) return;
+    if (state.canInChute) {
+      sound.playButtonClick(false);
+      setLedMessage('Take your can from the pickup slot first');
+      showToast('There is still a can in the pickup slot. Click the slot to take it out');
+      return;
+    }
+    if (state.credit < w.price) {
+      sound.playButtonClick(false);
+      const need = w.price - state.credit;
+      setLedMessage(`${w.name} needs NT$${need} more`);
+      return;
+    }
+
+    // 開始出貨
+    state.credit -= w.price;
+    state.dispensing = true;
+    sound.playButtonClick(true);
+    setLedMessage(`Getting ${w.code} ${w.name}...`);
+    updateUI();
+
+    const slot = shelvesEl.querySelector(`.slot[data-id="${w.id}"]`);
+    slot.classList.add('dispensing');
+    sound.playDispense();
+
+    setTimeout(() => {
+      slot.classList.remove('dispensing');
+      state.dispensing = false;
+      state.canInChute = w;
+      setLedMessage('Done · click the pickup slot');
+      updateUI();
+    }, 580);
+  }
+
+  // 打開檢視罐子視窗
+  function openCanModal(w, fromCollection = false) {
+    state.inspectingWeather = w;
+    document.getElementById('modal-glow').style.background = w.colors.accent;
+    document.getElementById('modal-can-art').innerHTML = createCanSVG(w, true);
+    document.getElementById('modal-batch').textContent = `LOT #${w.code}-METEO07`;
+    document.getElementById('modal-name').textContent = w.name;
+    document.getElementById('modal-en').textContent = w.en;
+    document.getElementById('modal-origin').textContent = w.origin;
+    document.getElementById('modal-metric').textContent = w.metric;
+    document.getElementById('modal-note').textContent = w.note;
+    document.getElementById('modal-expiry').textContent = w.expiry;
+    document.getElementById('modal-poem').textContent = w.poem;
+    document.getElementById('btn-pull-tab').textContent = fromCollection
+      ? 'Pull the tab again · change the sky'
+      : 'Pull the tab · release the weather';
+    canCard.classList.remove('opening');
+    modalBackdrop.classList.add('open');
+  }
+
+  function closeCanModal() {
+    modalBackdrop.classList.remove('open');
+    state.inspectingWeather = null;
+  }
+
+  // 拉開拉環並釋放天氣
+  function releaseWeather(w) {
+    sound.playCanOpen();
+    canCard.classList.add('opening');
+
+    const wasNew = !state.collected.has(w.id);
+    state.collected.add(w.id);
+    state.activeWeather = w;
+
+    setTimeout(() => {
+      closeCanModal();
+      applyWeatherToWorld(w);
+      updateUI();
+
+      if (wasNew && state.collected.size === WEATHERS.length) {
+        showToast('You have collected all 9 cans! You are now the weather collector of this street');
+      } else {
+        showToast(`Psshh, “${w.name}” is out`);
+      }
+    }, 340);
+  }
+
+  function applyWeatherToWorld(w) {
+    document.body.className = w ? (w.bodyClass || '') : '';
+    if (!w) {
+      sky.setMode('dusk');
+      sound.stopAmbience();
+      statusDotEl.style.background = '#ffd38a';
+      statusDotEl.style.boxShadow = '0 0 10px #ffd38a';
+      statusTitleEl.textContent = 'Clear dusk · standby';
+      statusSubEl.textContent = 'Buy a can of weather, then pull the tab to change the sky';
+      pressureEl.textContent = '1013 hPa';
+      document.documentElement.style.setProperty('--reflect-color', 'rgba(255, 220, 165, 0.24)');
+      setLedMessage('Sky reset · please insert coins');
+      return;
+    }
+
+    sky.setMode(w.id);
+    sound.startWeather(w.id, (evt) => {
+      if (evt === 'lightning') sky.triggerLightning();
+      if (evt === 'meteor') sky.spawnMeteor();
+    });
+
+    statusDotEl.style.background = w.colors.accent;
+    statusDotEl.style.boxShadow = `0 0 12px ${w.colors.accent}`;
+    statusTitleEl.textContent = `${w.name} · ${w.origin}`;
+    statusSubEl.textContent = w.poem;
+    pressureEl.textContent = `${w.pressure} hPa`;
+    document.documentElement.style.setProperty('--reflect-color', w.colors.reflect);
+    setLedMessage(`Now playing: ${w.name}`);
+  }
+
+  /* =========================================================
+     6. 事件綁定
+     ========================================================= */
+  document.getElementById('btn-insert-10').addEventListener('click', () => insertCoin(10));
+  document.getElementById('btn-insert-50').addEventListener('click', () => insertCoin(50));
+  document.getElementById('btn-coin-slot').addEventListener('click', () => insertCoin(10));
+  document.getElementById('btn-coin-return').addEventListener('click', returnCoins);
+
+  document.getElementById('btn-refill').addEventListener('click', () => {
+    state.wallet += 100;
+    sound.playCoin(1.12);
+    showToast('Found two 50-dollar coins in your inside pocket (+NT$100)');
+    updateUI();
+  });
+
+  const handlePickup = () => {
+    if (!state.canInChute) {
+      sound.playButtonClick(false);
+      return;
+    }
+    const picked = state.canInChute;
+    state.canInChute = null;
+    sound.playButtonClick(true);
+    setLedMessage(`Took out ${picked.name}`);
+    updateUI();
+    openCanModal(picked, false);
+  };
+
+  chuteEl.addEventListener('click', handlePickup);
+  chuteEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handlePickup();
+    }
+  });
+
+  document.getElementById('btn-pull-tab').addEventListener('click', () => {
+    if (state.inspectingWeather) releaseWeather(state.inspectingWeather);
+  });
+
+  document.getElementById('btn-close-modal').addEventListener('click', () => {
+    sound.playButtonClick(true);
+    closeCanModal();
+  });
+
+  modalBackdrop.addEventListener('click', (e) => {
+    if (e.target === modalBackdrop) closeCanModal();
+  });
+
+  document.getElementById('btn-reset-sky').addEventListener('click', () => {
+    sound.playButtonClick(true);
+    state.activeWeather = null;
+    applyWeatherToWorld(null);
+    updateUI();
+    showToast('The sky is back to a calm dusk');
+  });
+
+  btnSound.addEventListener('click', () => {
+    sound.init();
+    const nextMuted = !sound.muted;
+    sound.setMuted(nextMuted);
+    btnSound.textContent = nextMuted ? '🔇 Sound: off' : '🔊 Sound: on';
+    btnSound.classList.toggle('active', !nextMuted);
+    if (!nextMuted) sound.playButtonClick(true);
+  });
+
+  // 鍵盤快捷鍵（Esc 關閉彈窗）
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modalBackdrop.classList.contains('open')) {
+      closeCanModal();
+    }
+  });
+
+  // 初始化介面
+  buildShelves();
+  buildCollectionDots();
+  updateUI();
+})();
+</script>
+</body>
+</html>

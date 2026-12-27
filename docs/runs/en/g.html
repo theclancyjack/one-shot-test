@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather Vending Machine · One household</title><script>window.__t=function(c,s,x,y,m,k){s=String(s);var w=c.measureText(s).width;if(!m||w<=m){c.fillText(s,x,y);return}var f=c.font,r=Math.max(k||.45,m/w);c.font=f.replace(/([\d.]+)px/,function(_,n){return n*r+'px'});c.fillText(s,x,y,m);c.font=f};</script>
+<style>
+:root{
+  --y:#f0bf00;      /* 側掃聲納拖魚的黃 */
+  --y2:#d9a900;
+  --ink:#141414;
+  --deep:#030b1f;   /* 沒有回波的水 */
+  --sans:"PingFang TC","Noto Sans TC","Microsoft JhengHei","Heiti TC",sans-serif;
+  --num:Impact,"Haettenschweiler","Arial Narrow Bold","Arial Narrow",var(--sans);
+  --hand:"Kaiti TC","BiauKai","DFKai-SB","KaiTi","STKaiti",var(--sans);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:var(--sans);color:var(--ink);
+  background-color:var(--y);
+  background-image:
+    radial-gradient(120% 34% at 50% 104%,rgba(150,58,24,.55),rgba(150,58,24,0) 70%),
+    radial-gradient(3px 2px at 12% 93%,rgba(120,44,18,.5) 50%,transparent 51%),
+    radial-gradient(2px 3px at 31% 96%,rgba(120,44,18,.45) 50%,transparent 51%),
+    radial-gradient(4px 2px at 57% 91%,rgba(120,44,18,.4) 50%,transparent 51%),
+    radial-gradient(2px 2px at 78% 95%,rgba(120,44,18,.5) 50%,transparent 51%),
+    radial-gradient(3px 3px at 90% 89%,rgba(120,44,18,.35) 50%,transparent 51%),
+    linear-gradient(180deg,#f6cf3a 0,var(--y) 22%,var(--y2) 100%);
+  background-attachment:fixed;
+  overflow-x:hidden;
+}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+
+#m{
+  min-height:100vh;display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(290px,27vw,380px);
+  grid-template-rows:auto auto 1fr;
+  grid-template-areas:"brand panel" "glass panel" "slips panel";
+  gap:0 22px;padding:0 22px 14px 26px;
+}
+/* 噴漆字模：又高又窄，被機身上緣切掉 */
+.brand{grid-area:brand;display:flex;align-items:flex-end;gap:18px;height:clamp(84px,15vh,150px);overflow:visible;position:relative}
+.brand .big{
+  font-size:clamp(120px,25vh,250px);font-weight:900;line-height:.86;
+  width:1.2em;flex:none;margin-left:-.05em;align-self:flex-end;transform:translateY(.02em);
+}
+.brand .big i{
+  font-style:normal;display:inline-block;white-space:nowrap;transform:scaleX(.6);transform-origin:0 100%;
+  -webkit-mask:linear-gradient(90deg,#000 0 47.5%,transparent 47.5% 50.5%,#000 50.5%) 0 0/1em 100%;
+          mask:linear-gradient(90deg,#000 0 47.5%,transparent 47.5% 50.5%,#000 50.5%) 0 0/1em 100%;
+}
+.brand .sub{padding-bottom:10px;font-weight:900;line-height:1.05}
+.brand .sub b{display:block;font-size:clamp(26px,4.6vh,46px);transform:scaleX(.7);transform-origin:0 50%;white-space:nowrap}
+.brand .sub span{display:block;font-size:13px;font-weight:700;letter-spacing:.08em;margin-top:5px}
+
+/* 掃描窗 */
+#glassWrap{grid-area:glass;align-self:start}
+#glass{
+  position:relative;aspect-ratio:5/3;
+  width:min(100%,calc((100vh - clamp(84px,15vh,150px) - 205px)*5/3));
+  min-width:min(100%,520px);
+  background:var(--deep);
+  border:12px solid #111;border-radius:6px;
+  box-shadow:0 0 0 2px #2b2b2b,0 3px 0 4px rgba(0,0,0,.25),inset 0 0 40px rgba(0,0,0,.8);
+  overflow:hidden;touch-action:manipulation;
+}
+#glass canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#scan{image-rendering:pixelated;image-rendering:crisp-edges}
+#glass.aim{cursor:crosshair}
+#snd{position:absolute;right:8px;top:8px;z-index:3;background:rgba(3,11,31,.75);color:#bfe9ff;border:1px solid #2c6a8f;border-radius:3px;padding:5px 9px;font-size:12px;font-weight:700}
+#boot{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:5%;background:rgba(3,11,31,.82);color:#e8d33a;border:0;text-align:left;width:100%}
+#boot b{font-size:clamp(40px,9vw,110px);font-weight:900;line-height:.95;display:block;transform:scaleX(.66);transform-origin:0 100%;white-space:nowrap}
+#boot span{color:#8fd3f0;font-size:14px;margin-top:10px;max-width:34em;line-height:1.6}
+
+/* 右側面板 */
+#panel{grid-area:panel;display:flex;flex-direction:column;gap:9px;padding-top:16px;border-left:2px solid rgba(0,0,0,.18);padding-left:20px}
+#lcd{
+  background:#9aa88b;color:#161b12;border:5px solid #111;border-radius:4px;padding:7px 10px;min-height:58px;
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.45);font-weight:700;font-size:15px;line-height:1.3;display:flex;align-items:center;
+}
+#lcd b{font-family:var(--num);font-weight:400;font-size:30px;letter-spacing:.02em;margin:0 5px}
+#keys{display:grid;gap:5px}
+.key{
+  display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:8px;text-align:left;
+  background:#161616;color:#f3f3f3;border:0;border-radius:4px;padding:6px 10px 6px 8px;min-height:46px;
+  box-shadow:0 3px 0 #000,inset 0 1px 0 #3a3a3a;
+}
+.key:active,.key.down{transform:translateY(2px);box-shadow:0 1px 0 #000}
+.key .c{font-family:var(--num);font-size:24px;color:var(--y);line-height:1}
+.key .n{font-weight:800;font-size:16px;line-height:1.15}
+.key .n small{display:block;font-weight:500;font-size:11.5px;color:#b9b9b9;margin-top:2px}
+.key .p{font-family:var(--num);font-size:24px;line-height:1}
+.key .p small{font-family:var(--sans);font-size:10px;margin-left:2px;color:#b9b9b9}
+#recopy{background:#f3f3f3;color:#111;box-shadow:0 3px 0 #000,inset 0 0 0 2px #111}
+#recopy .c{color:#111}#recopy .n small,#recopy .p small{color:#444}
+#recopy[disabled]{opacity:.45;cursor:default}
+#coinrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#111;border-radius:4px;padding:8px 10px;color:#eee}
+#coinrow .tin{font-size:12px;line-height:1.2;margin-right:auto}
+#coinrow .tin b{font-family:var(--num);font-weight:400;font-size:28px;display:block;color:#fff}
+.coin{width:44px;height:44px;border-radius:50%;border:0;font-family:var(--num);font-size:19px;color:#2a2410;
+  background:radial-gradient(circle at 35% 30%,#fff3b0,#c9a227 60%,#8c6d12);box-shadow:0 2px 0 #000,inset 0 0 0 2px rgba(0,0,0,.25)}
+.coin.s{background:radial-gradient(circle at 35% 30%,#fff,#b9bcc0 60%,#70757a);color:#1d1f22}
+.coin:active{transform:translateY(2px)}
+.coin[disabled]{opacity:.3;cursor:default}
+#refund{background:none;border:1px solid #777;border-radius:3px;color:#ddd;font-size:12px;padding:6px 8px}
+#how{font-size:12.5px;line-height:1.55;border:2px solid #111;border-radius:3px;padding:8px 10px;font-weight:600}
+#how b{display:block;font-size:13px;letter-spacing:.2em;margin-bottom:3px}
+#how ol{margin:0;padding-left:1.3em}
+#plate{margin-top:auto;font-size:11px;font-weight:700;letter-spacing:.06em;border:1px solid rgba(0,0,0,.55);padding:5px 8px;align-self:flex-start;background:rgba(255,255,255,.12)}
+
+/* 紙條 */
+#slips{grid-area:slips;display:flex;gap:16px;align-items:flex-start;padding:16px 4px 0;flex-wrap:wrap}
+.slip{
+  position:relative;flex:1 1 150px;max-width:215px;min-width:0;padding:14px 12px 10px;font-family:var(--hand);font-size:16px;line-height:1.42;color:#1b2a52;
+  background:#eef3f8 repeating-linear-gradient(180deg,transparent 0 22px,rgba(70,120,190,.28) 22px 23px);
+  box-shadow:1px 3px 5px rgba(0,0,0,.28);
+}
+.slip::before{content:"";position:absolute;left:38%;top:-9px;width:54px;height:18px;background:rgba(255,255,255,.55);border:1px solid rgba(0,0,0,.08);transform:rotate(-3deg)}
+.slip .who{font-weight:700}
+.slip .now{display:block;font-family:var(--sans);font-size:11.5px;color:#39445c;margin-top:5px;font-weight:600}
+.slip .pay{position:absolute;right:-8px;bottom:-8px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-family:var(--num);font-size:17px;color:#2a2410;
+  background:radial-gradient(circle at 35% 30%,#fff3b0,#c9a227 60%,#8c6d12);box-shadow:0 2px 3px rgba(0,0,0,.4)}
+.slip .stamp{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--sans);font-weight:900;font-size:20px;text-align:center;line-height:1.2;transform:rotate(-9deg);pointer-events:none}
+.slip.ok .stamp span{color:#0b7a3b;border:3px solid #0b7a3b;padding:3px 9px;background:rgba(238,243,248,.82)}
+.slip.no .stamp span{color:#b3201b;border:3px solid #b3201b;padding:3px 9px;background:rgba(238,243,248,.82)}
+.slip.ok .pay{display:none}
+.slip.ok,.slip.no{color:#7b86a3}
+
+/* 收據 */
+#rcWrap{position:fixed;inset:0;z-index:20;background:rgba(3,11,31,.72);display:none;overflow:auto;padding:0 12px 30px}
+#rcWrap.on{display:block}
+#rc{
+  width:min(360px,100%);margin:0 auto;background:#fbfbf9;color:#222;padding:22px 18px 18px;
+  font:13px/1.65 ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono CJK TC",monospace;
+  box-shadow:0 8px 30px rgba(0,0,0,.5);animation:feed 1.1s steps(22) both;transform-origin:top;
+  -webkit-mask:linear-gradient(#000,#000) top/100% calc(100% - 8px) no-repeat,conic-gradient(from -45deg at 50% 100%,transparent 0 90deg,#000 0) bottom/12px 8px repeat-x;
+          mask:linear-gradient(#000,#000) top/100% calc(100% - 8px) no-repeat,conic-gradient(from -45deg at 50% 100%,transparent 0 90deg,#000 0) bottom/12px 8px repeat-x;
+}
+@keyframes feed{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+#rc h2{font:900 30px/1 var(--sans);margin:0 0 2px;transform:scaleX(.7);transform-origin:0 50%;white-space:nowrap}
+#rc hr{border:0;border-top:1px dashed #777;margin:9px 0}
+#rc .r{display:flex;justify-content:space-between;gap:10px}
+#rc .r span:last-child{white-space:nowrap}
+#rc .dim{color:#666}
+#rc button{margin:14px 0 8px;width:100%;background:#111;color:#fff;border:0;border-radius:3px;padding:12px;font:800 16px var(--sans)}
+
+@media (max-width:860px){
+  #m{display:flex;flex-direction:column;padding:0 10px 30px}
+  #panel{display:contents}
+  #lcd{order:1;margin-top:8px}#keys{order:2;margin-top:8px}#coinrow{order:3;margin-top:8px}#slips{order:4}#how{order:5;margin-top:22px}#plate{order:6}
+  .brand{height:70px;gap:10px;flex:none}
+  .brand .big{font-size:112px}
+  .brand .sub{padding-bottom:6px}.brand .sub b{font-size:24px}.brand .sub span{font-size:11px}
+  #glassWrap{align-self:stretch;flex:none;position:sticky;top:0;z-index:10;margin:0 -10px;padding:0 4px 6px;background:var(--y)}
+  #glass{width:100%;min-width:0;border-width:7px}
+  #keys{grid-template-columns:1fr 1fr}
+  .key{grid-template-columns:28px 1fr auto;gap:5px;padding:6px 7px 6px 6px}
+  .key .c{font-size:19px}.key .n{font-size:15px}.key .n small{font-size:10.5px}.key .p{font-size:20px}
+  #slips{padding:20px 6px 6px;gap:18px 14px}
+  #plate{margin-top:14px}
+}
+@media (prefers-reduced-motion:reduce){#rc{animation:none}}
+</style>
+<style>.brand .big{width:auto!important;font-size:clamp(64px,13vh,120px)!important;line-height:1!important}.brand .big i{transform:none!important;-webkit-mask:none!important;mask:none!important;font-stretch:condensed;letter-spacing:-.04em}@media(max-width:860px){.brand{height:auto!important;flex-wrap:wrap;gap:0 10px!important;padding-top:6px}.brand .big{font-size:52px!important}.brand .sub{padding-bottom:6px}}</style><style>#boot b{white-space:normal!important;transform:none!important;font-size:clamp(30px,5.6vw,72px)!important;line-height:1.05!important;margin-bottom:10px}.brand .sub b,#rc h2{transform:none!important;font-size:22px!important;white-space:normal!important}.brand .sub span{letter-spacing:0}.key .n{min-width:0;overflow-wrap:anywhere}@media(max-width:860px){#keys{grid-template-columns:repeat(2,minmax(0,1fr))!important}#m{overflow-x:clip}}</style></head>
+<body>
+<div id="m">
+  <div class="brand" aria-hidden="true">
+    <div class="big"><i>WEATHER</i></div>
+    <div class="sub"><b>ONE HOUSEHOLD</b><span>This machine copies, never makes · Copied from all over the island</span></div>
+  </div>
+
+  <div id="glassWrap">
+    <div id="glass">
+      <canvas id="scan" width="240" height="144"></canvas>
+      <canvas id="ov" aria-label="Scan window: the yard, house, clothesline and field within 60 meters to the right of the machine"></canvas>
+      <button id="snd" type="button">Sound on</button>
+      <button id="boot" type="button"><b>TAP TO START</b><span>This machine stands by a field outside town. Its weather is copied from elsewhere on the island, enough for one household at a time. The family writes what they need on notes and sticks them on the machine.</span></button>
+    </div>
+  </div>
+
+  <aside id="panel">
+    <div id="lcd" role="status" aria-live="polite">Standby</div>
+    <div id="keys"></div>
+    <div id="coinrow">
+      <div class="tin">In the tin<b id="tin">0</b></div>
+      <button class="coin s" data-c="10" aria-label="Insert 10 rupees">10</button>
+      <button class="coin" data-c="5" aria-label="Insert 5 rupees">5</button>
+      <button class="coin s" data-c="2" aria-label="Insert 2 rupees">2</button>
+      <button class="coin" data-c="1" aria-label="Insert 1 rupee">1</button>
+      <button id="refund" type="button">Return</button>
+    </div>
+    <div id="how"><b>HOW TO USE</b>
+      <ol>
+        <li>Insert coins, press a key.</li>
+        <li>Tap the scan window where you want it (or ← →, then Enter).</li>
+        <li>“Copy again” is half price. Each copy is 40% fainter.</li>
+        <li>When it’s windy, other weather drifts to the right.</li>
+      </ol>
+    </div>
+    <div id="plate">Made by Claude · 2026.12</div>
+  </aside>
+
+  <div id="slips" aria-label="Notes from the family"></div>
+</div>
+
+<div id="rcWrap"><div id="rc"></div></div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
+
+/* ───────── 商品 ───────── */
+const P=[
+ {id:'rain', code:'A1',name:'Rain',   por:'enough for one field',      src:'Ratnapura',  price:20,w:20,top:31,aim:46},
+ {id:'dz',   code:'A2',name:'Drizzle',por:'enough to settle the dust',    src:'Kandy',        price:8, w:12,top:25,aim:46},
+ {id:'wind', code:'B1',name:'Wind',   por:'enough for one clothesline',  src:'Kalpitiya',  price:10,w:12,top:17,aim:26.8},
+ {id:'sun',  code:'B2',name:'Sun', por:'enough for one mat',    src:'Jaffna',      price:12,w:9, top:32,aim:7.2},
+ {id:'cloud',code:'C1',name:'Cloud',   por:'enough to shade a roof',      src:'Haputale',    price:6, w:12,top:30,aim:17},
+ {id:'mist', code:'C2',name:'Fog',   por:'enough to cool a house',      src:'Nuwara Eliya',price:15,w:16,top:8, aim:17},
+ {id:'thun', code:'D1',name:'Thunder', por:'sound only, scares monkeys', src:'Colombo',      price:4}
+];
+const PM=Object.fromEntries(P.map(p=>[p.id,p]));
+const GEN=['Original','Copy 2','Copy 3','Copy 4'];
+const DUR=22, DAYLEN=240, HOUR=20;
+
+/* ───────── 狀態 ───────── */
+const S={day:1,t:0,run:false,money:60,credit:0,W:5,L:100,C:0,T:26,
+  patches:[],pending:null,last:null,slips:[],log:[],monkey:null,monkeyAt:[],
+  napBad:0,napThun:false,trikeRain:0,trike:false,flash:0,bolt:null,pid:0,done:0,total:0};
+const hour=()=>6+S.t/HOUR;
+const hhmm=h=>{const m=Math.floor(h*60+.001);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60-m%60%10).padStart(2,'0')};
+
+/* ───────── 聲音 ───────── */
+let AC=null,master,wbus,wlp,beds={},noiseBuf,hum,soundOn=true;
+function initAudio(){
+  if(AC)return;
+  try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+  master=AC.createGain();master.gain.value=.9;master.connect(AC.destination);
+  wlp=AC.createBiquadFilter();wlp.type='lowpass';wlp.frequency.value=14000;wlp.connect(master);
+  wbus=AC.createGain();wbus.connect(wlp);
+  noiseBuf=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);
+  const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const nz=()=>{const s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;s.start(0,Math.random()*1.5);return s};
+  const bed=(name,build)=>{const g=AC.createGain();g.gain.value=0;g.connect(wbus);build(g);beds[name]=g};
+  bed('rain',g=>{const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=1500;f.Q.value=.4;nz().connect(f);f.connect(g);
+                 const f2=AC.createBiquadFilter();f2.type='lowpass';f2.frequency.value=320;const g2=AC.createGain();g2.gain.value=.7;nz().connect(f2);f2.connect(g2);g2.connect(g)});
+  bed('dz',g=>{const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=5200;nz().connect(f);f.connect(g)});
+  bed('wind',g=>{const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=420;f.Q.value=2.2;nz().connect(f);f.connect(g);
+                 const l=AC.createOscillator();l.frequency.value=.23;const lg=AC.createGain();lg.gain.value=210;l.connect(lg);lg.connect(f.frequency);l.start();
+                 const l2=AC.createOscillator();l2.frequency.value=.61;const lg2=AC.createGain();lg2.gain.value=90;l2.connect(lg2);lg2.connect(f.frequency);l2.start()});
+  bed('sun',g=>{ // 熱天的蟬
+                 const o=AC.createOscillator();o.type='sawtooth';o.frequency.value=4350;
+                 const am=AC.createGain();am.gain.value=.5;const l=AC.createOscillator();l.type='square';l.frequency.value=58;const lg=AC.createGain();lg.gain.value=.5;l.connect(lg);lg.connect(am.gain);l.start();
+                 const sw=AC.createGain();sw.gain.value=.6;const l2=AC.createOscillator();l2.frequency.value=.35;const lg2=AC.createGain();lg2.gain.value=.4;l2.connect(lg2);lg2.connect(sw.gain);l2.start();
+                 const f=AC.createBiquadFilter();f.type='bandpass';f.frequency.value=4400;f.Q.value=3;
+                 o.connect(am);am.connect(sw);sw.connect(f);f.connect(g);o.start()});
+  bed('mist',g=>{[98,147.5,196.6].forEach((fq,i)=>{const o=AC.createOscillator();o.frequency.value=fq;const og=AC.createGain();og.gain.value=[.5,.3,.18][i];o.connect(og);og.connect(g);o.start()})});
+  bed('cloud',g=>{const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=160;nz().connect(f);f.connect(g)});
+  // 底噪：空地上的蟲
+  const cg=AC.createGain();cg.gain.value=.012;cg.connect(master);
+  const co=AC.createOscillator();co.frequency.value=3150;const cam=AC.createGain();cam.gain.value=.5;const cl=AC.createOscillator();cl.type='square';cl.frequency.value=17;const clg=AC.createGain();clg.gain.value=.5;cl.connect(clg);clg.connect(cam.gain);cl.start();co.connect(cam);cam.connect(cg);co.start();
+  hum=AC.createGain();hum.gain.value=0;hum.connect(master);const ho=AC.createOscillator();ho.type='sawtooth';ho.frequency.value=50;const hf=AC.createBiquadFilter();hf.type='lowpass';hf.frequency.value=300;ho.connect(hf);hf.connect(hum);ho.start();
+}
+const now=()=>AC?AC.currentTime:0;
+function tone(f,dur,{type='sine',vol=.2,to=null,at=0,dest=null}={}){
+  if(!AC)return;const t=now()+at,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);
+  if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.004);g.gain.exponentialRampToValueAtTime(.0005,t+dur);
+  o.connect(g);g.connect(dest||master);o.start(t);o.stop(t+dur+.05);
+}
+function burst(dur,{type='lowpass',f=800,f2=null,q=.7,vol=.3,at=0}={}){
+  if(!AC)return;const t=now()+at,s=AC.createBufferSource();s.buffer=noiseBuf;s.loop=true;
+  const fl=AC.createBiquadFilter();fl.type=type;fl.Q.value=q;fl.frequency.setValueAtTime(f,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  const g=AC.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.006);g.gain.exponentialRampToValueAtTime(.0005,t+dur);
+  s.connect(fl);fl.connect(g);g.connect(master);s.start(t,Math.random());s.stop(t+dur+.05);
+}
+const sfx={
+  coin(d,at=0){const k={10:1,5:1.12,2:1.31,1:1.5}[d]||1;[2140,3310,5270].forEach((f,i)=>tone(f*k,.32-i*.07,{vol:.09-i*.02,at}));burst(.03,{type:'highpass',f:4000,vol:.12,at});tone(150,.12,{to:70,vol:.22,at:at+.16});burst(.05,{f:500,vol:.12,at:at+.16})},
+  key(){tone(1180,.06,{type:'square',vol:.05});burst(.025,{f:1800,vol:.15})},
+  deny(){tone(160,.22,{type:'square',vol:.07});tone(151,.22,{type:'square',vol:.07})},
+  vend(){ if(!AC)return;tone(52,.72,{type:'sawtooth',to:78,vol:.11});for(let i=0;i<9;i++)burst(.02,{type:'bandpass',f:2400,q:4,vol:.07,at:i*.075});
+          burst(.22,{f:260,vol:.55,at:.76});tone(88,.25,{to:42,vol:.4,at:.76}) },
+  paste(){burst(.75,{type:'bandpass',f:260,f2:3600,q:5,vol:.2});tone(700,.3,{to:1900,vol:.05,at:.05});tone(700,.3,{to:1900,vol:.02,at:.33})},
+  ping(up){tone(up?1480:1320,.55,{vol:.022});tone(up?1480:1320,.5,{vol:.008,at:.21})},
+  thunder(){burst(.12,{type:'highpass',f:1800,vol:.5});burst(3.2,{f:420,f2:55,vol:.9,at:.04});burst(2.4,{f:120,f2:40,vol:.7,at:.5});tone(46,2.2,{to:30,vol:.35,at:.05})},
+  ok(){burst(.08,{f:300,vol:.4});tone(660,.14,{type:'triangle',vol:.14,at:.07});tone(990,.3,{type:'triangle',vol:.14,at:.2})},
+  no(){burst(.08,{f:300,vol:.4});tone(196,.2,{type:'triangle',vol:.14,at:.07});tone(139,.42,{type:'triangle',vol:.14,at:.25})},
+  monkey(){for(let i=0;i<6;i++){const f=1700+Math.random()*900;tone(f,.07,{type:'square',to:f*(Math.random()<.5?1.35:.75),vol:.035,at:i*.085+Math.random()*.02})}},
+  print(){for(let i=0;i<22;i++)burst(.018,{type:'bandpass',f:3200,q:3,vol:.06,at:i*.05})},
+  boot(){tone(440,.1,{type:'square',vol:.05});tone(660,.1,{type:'square',vol:.05,at:.11});tone(880,.22,{type:'square',vol:.05,at:.22})}
+};
+function setBeds(){
+  if(!AC)return;const lv={rain:0,dz:0,wind:0,sun:0,mist:0,cloud:0};let g=0;
+  for(const p of S.patches){lv[p.type]=Math.max(lv[p.type],p.env*p.s);if(p.env>.3)g=Math.max(g,p.gen)}
+  const k={rain:.42,dz:.2,wind:.55,sun:.045,mist:.07,cloud:.3};
+  for(const n in beds)beds[n].gain.setTargetAtTime(S.run?lv[n]*k[n]:0,now(),.25);
+  wlp.frequency.setTargetAtTime(14000*Math.pow(.33,g),now(),.3);   // 抄越多代，聲音越悶
+  hum.gain.setTargetAtTime(S.run?.012*g:0,now(),.3);
+}
+
+/* ───────── 掃描緩衝 ───────── */
+const GW=240,GH=144,CELL=.25,N=GW*GH,UNDER=3;
+const I=new Float32Array(N), order=new Uint32Array(N);
+{const ang=new Float32Array(N);for(let j=0;j<GH;j++)for(let i=0;i<GW;i++)ang[j*GW+i]=Math.atan2(GH-j-.5,i+.5);
+ const idx=Array.from({length:N},(_,k)=>k);idx.sort((a,b)=>ang[a]-ang[b]);order.set(idx);}
+const scan=$('#scan'),sx=scan.getContext('2d'),img=sx.createImageData(GW,GH);
+const LUT=new Uint8ClampedArray(256*3);
+{const st=[[0,3,11,31],[.12,8,34,96],[.3,14,112,170],[.46,36,176,112],[.62,226,208,58],[.76,240,132,42],[.86,226,40,32],[1,255,236,214]];
+ for(let k=0;k<256;k++){const v=k/255;let a=st[0],b=st[st.length-1];for(let s=0;s<st.length-1;s++)if(v>=st[s][0]&&v<=st[s+1][0]){a=st[s];b=st[s+1];break}
+  const f=(v-a[0])/((b[0]-a[0])||1);for(let c=0;c<3;c++)LUT[k*3+c]=a[c+1]+(b[c+1]-a[c+1])*f}}
+const h2=(a,b)=>{let n=Math.imul(a|0,374761393)+Math.imul(b|0,668265263)|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967296};
+function vn(x,y){const xi=Math.floor(x),yi=Math.floor(y);let fx=x-xi,fy=y-yi;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
+  const a=h2(xi,yi),b=h2(xi+1,yi),c=h2(xi,yi+1),d=h2(xi+1,yi+1);return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy}
+
+let windLine=0,windAny=0;
+function wx(p,x,y,t){
+  if(x<p.x0||x>p.x1||y>p.top)return 0;
+  const g=p.gen;let xs=x,ys=y,extra=0;
+  if(g){const q=.25*(1<<g);xs=Math.floor(x/q)*q;ys=Math.floor(y/q)*q;      // 複印掉的解析度
+        if(h2(Math.floor(y*2),g*31+p.id)<.09*g)return 0;                   // 掉線
+        extra=.07*g*Math.random();}
+  let v=0;
+  switch(p.type){
+    case 'rain':
+      if(ys>22){v=.45+.5*vn(xs*.2+t*.1,ys*.35)}
+      else{const c=Math.floor((xs+.18*ys)*4),r=Math.floor((ys+t*16)/1.8);v=h2(c,r)<.28?.55+.4*h2(r,c):.06}
+      break;
+    case 'dz':
+      if(ys>18){v=.2+.3*vn(xs*.25+t*.08,ys*.4)}
+      else v=h2(Math.floor(xs*4),Math.floor((ys+t*6)/.6))<.07?.42:.03;
+      break;
+    case 'wind':{
+      if(ys>16)break;const b=Math.floor(ys/2.5);const f=ys-b*2.5-1.25-.8*Math.sin(xs*.3-t*4+b*1.7);v=Math.abs(f)<.2?.42:.02;break}
+    case 'sun':{
+      const dx=xs-(p.x0+p.x1)/2,dy=ys-29,r=Math.hypot(dx,dy);
+      if(r<2.1)v=1.25;
+      else if(r>3.2&&dy<0&&h2(Math.floor(Math.atan2(dy,dx)*16),7)<.42)v=.24;
+      if(ys<9&&vn(xs*.6,ys*.35-t*1.2)>.62)v=Math.max(v,.5-ys*.02);
+      break}
+    case 'cloud':
+      if(ys>19){const n=vn(xs*.16+t*.06,ys*.3)*.62+vn(xs*.5,ys*.8+t*.1)*.38;const e=clamp(Math.min(ys-19,p.top-ys)/2);v=(n>.36?.3+.55*n:0)*e}
+      break;
+    case 'mist': v=(.26+.32*vn(xs*.2+t*.15,ys*.5))*(1-ys/8);break;
+  }
+  return v*p.env*p.s+(v>0?extra:0);
+}
+function ret(x,y,t){
+  let v=.015+.035*Math.random();
+  if(y<0){const d=-y;
+    if(x>36&&x<56&&d<.5)return .52+.1*Math.random();
+    return d<.5?.97:.5*Math.exp(-d*.75)+.1*Math.random();}
+  // 田：水面高度就是水位，秧苗是綠的
+  if(x>35.4&&x<56.6&&y<2.2){
+    if((x<36||x>56)&&y<.9)return .9;
+    if(x>=36&&x<=56){const wh=S.W/15*1.7;if(y<wh)v=y>wh-.25?.5:.3;
+      const k=Math.floor((x-36)/1.25);if((x-36)-k*1.25<.25&&y<1.25+.5*h2(k,3))v=Math.max(v,.56);}
+  }
+  // 蓆子上的辣椒：越乾回波越弱
+  if(x>5&&x<9.5&&y<.5)v=.9-.52*S.C/100;
+  // 屋子：屋裡的顏色是溫度
+  if(x>10.6&&x<23.4&&y<6){const roof=3+2.7*(1-Math.abs(x-17)/6.4);
+    if(Math.abs(y-roof)<.3)v=.97;
+    else if(y<3&&(Math.abs(x-12)<.28||Math.abs(x-22)<.28))v=.9;
+    else if(y<roof&&x>12&&x<22)v=Math.max(v,.1+.56*clamp((S.T-24)/11)+.04*Math.random());}
+  // 曬衣繩：濕的布亮，乾了就暗
+  if(x>23.7&&x<29.9&&y<2.6){
+    if(Math.abs(x-24)<.14||Math.abs(x-29.6)<.14)v=.75;
+    else if(Math.abs(y-2.3)<.13)v=.5;
+    else if(y>.85&&y<2.2){const xx=x-windLine*.4*Math.sin(t*6+x)*(2.2-y);const gx=xx-24.45;
+      if(gx>0&&gx<4.9&&gx%1.25<.86)v=.2+.74*S.L/100;}
+  }
+  // 舅舅的三輪車
+  if(S.trike&&x>30.9&&x<34.1&&y<2){const e=((x-32.5)/1.45)**2+((y-1.1)/.85)**2;
+    if(e<1&&e>.5)v=.85;if(Math.hypot(x-31.5,y-.32)<.32||Math.hypot(x-33.6,y-.32)<.32)v=.93;}
+  // 田埂邊的椰子樹，被右邊切掉
+  if(x>55){const sw=windAny*.35*Math.sin(t*3);
+    if(y<10.2&&Math.abs(x-(58.2+.7*Math.sin(y*.17)))<.26)v=.72;
+    const dx=x-59.1,dy=y-10.4,r=Math.hypot(dx,dy);
+    if(r<3.6&&r>.3&&Math.abs(Math.sin(Math.atan2(dy,dx)*4.5+sw))>.9)v=Math.max(v,.52);}
+  // 猴子
+  const mk=S.monkey;if(mk&&Math.abs(x-mk.x)<1.3&&y<1.7){
+    if(Math.hypot(x-mk.x,y-.55)<.52||Math.hypot(x-mk.x+mk.dir*.5,y-1.1)<.3)v=.88;}
+  for(let k=0;k<S.patches.length;k++){const w=wx(S.patches[k],x,y,t);if(w>v)v=w}
+  if(S.flash>0)v+=S.flash*.5*Math.random();
+  return v;
+}
+let ptr=0,dir=1,sweepAng=0,gt=0;
+function sweep(dt){
+  const dec=Math.pow(.5,dt/6);for(let k=0;k<N;k++)I[k]*=dec;
+  let n=Math.min(N,Math.ceil(N*dt/.95));
+  while(n-->0){
+    const k=order[ptr],i=k%GW,j=(k/GW)|0;
+    I[k]=ret((i+.5)*CELL,(GH-j-.5)*CELL-UNDER,gt);
+    ptr+=dir;if(ptr>=N){ptr=N-1;dir=-1;if(S.run)sfx.ping(true)}else if(ptr<0){ptr=0;dir=1;if(S.run)sfx.ping(false)}
+  }
+  const k=order[ptr];sweepAng=Math.atan2(GH-((k/GW)|0)-.5,(k%GW)+.5);
+  const d=img.data;
+  for(let q=0,o=0;q<N;q++,o+=4){let c=(I[q]*212)|0;if(c>255)c=255;c*=3;d[o]=LUT[c];d[o+1]=LUT[c+1];d[o+2]=LUT[c+2];d[o+3]=255}
+  sx.putImageData(img,0,0);
+}
+function strike(x){ // 雷：整片干擾 + 一道折線
+  S.flash=1;let bx=x,pts=[];for(let y=33;y>0;y-=1.5){pts.push([bx,y]);bx+=(Math.random()-.5)*3.4}
+  for(const [px,py] of pts)for(let s=0;s<6;s++){const i=Math.round((px+(s-3)*.1)/CELL),j=Math.round(GH-(py-s*.25+UNDER)/CELL);
+    if(i>=0&&i<GW&&j>=0&&j<GH)I[j*GW+i]=1.3}
+}
+
+/* ───────── 覆蓋層：刻度、標籤、框 ───────── */
+const ov=$('#ov'),ox=ov.getContext('2d'),glass=$('#glass');let OW=0,OH=0,DPR=1;
+function fit(){DPR=Math.min(2,window.devicePixelRatio||1);const r=glass.getBoundingClientRect();OW=glass.clientWidth;OH=glass.clientHeight;ov.width=OW*DPR;ov.height=OH*DPR}
+new ResizeObserver(fit).observe(glass);fit();
+const X=x=>x/60*OW, Y=y=>OH-(y+UNDER)/36*OH;
+function tall(txt,x,y,px,color,sq=.68,align='left'){
+  ox.save();ox.translate(x,y);ox.scale(sq,1);ox.font=`900 ${px}px ${getComputedStyle(document.body).fontFamily}`;ox.textAlign=align;ox.textBaseline='alphabetic';
+  ox.lineJoin='round';ox.lineWidth=Math.max(3,px*.22);ox.strokeStyle='rgba(3,11,31,.92)';ox.strokeText(txt,0,0);ox.fillStyle=color;ox.fillText(txt,0,0);ox.restore();
+}
+function bracket(x0,x1,top,col,dash){
+  const a=X(x0),b=X(x1),t=Y(top),g=Y(0),L=Math.min(16,(b-a)/4);
+  ox.strokeStyle=col;ox.lineWidth=2;ox.setLineDash(dash||[]);
+  if(dash){ox.strokeRect(a,t,b-a,g-t)}else{ox.beginPath();
+    ox.moveTo(a,t+L);ox.lineTo(a,t);ox.lineTo(a+L,t);ox.moveTo(b-L,t);ox.lineTo(b,t);ox.lineTo(b,t+L);
+    ox.moveTo(a,g-L);ox.lineTo(a,g);ox.moveTo(b,g-L);ox.lineTo(b,g);ox.stroke()}
+  ox.setLineDash([]);
+}
+function drawOv(){
+  ox.setTransform(DPR,0,0,DPR,0,0);ox.clearRect(0,0,OW,OH);
+  const small=OW<560, f=small?11:13;
+  // 距離弧：這是一戶人家的尺度
+  ox.strokeStyle='rgba(120,200,235,.22)';ox.lineWidth=1;
+  for(let r=10;r<=60;r+=10){ox.beginPath();ox.ellipse(0,OH,X(r),r/36*OH,0,-Math.PI/2,0);ox.stroke();
+    if(r<60)tall(r+' m',X(r)+3,OH-4,f-1,'rgba(150,215,240,.8)',.8)}
+  // 掃描線
+  ox.strokeStyle='rgba(232,211,58,.55)';ox.lineWidth=1.5;ox.beginPath();ox.moveTo(0,OH);
+  const L=Math.hypot(OW,OH)*1.1,ax=Math.cos(sweepAng)*OW/GW,ay=Math.sin(sweepAng)*OH/GH,al=Math.hypot(ax,ay);
+  ox.lineTo(ax/al*L,OH-ay/al*L);ox.stroke();
+  if(!S.run&&!S.t&&S.day===1)return;
+  // 目標標籤：數字就是貨
+  const tag=(x,y,a,b,col)=>{tall(small?b:a+' '+b,X(x),Y(y),small?12:15,col,.74,'center')};
+  tag(7.2,2.4,'Chillies ',Math.round(S.C)+'%',S.C>=98?'#7dffb0':'#fff');
+  tag(17,7.4,'House ',S.T.toFixed(1)+'°',S.T>30?'#ffb09a':'#fff');
+  tag(26.8,4.2,'Uniform ',Math.round(S.L)+'%',S.L<=5?'#7dffb0':'#fff');
+  tag(46,4.6,'Field ',S.W.toFixed(1)+(small?'':' cm'),S.W>=8?'#7dffb0':'#fff');
+  if(S.trike)tag(32.6,6.4,'Tuk-tuk ',S.trikeRain>1.5?'wet':'dry',S.trikeRain>1.5?'#ffb09a':'#fff');
+  if(S.monkey)tall('Monkey',X(S.monkey.x),Y(2.2),small?14:18,'#ffe24a',.74,'center');
+  // 已貼上的天氣
+  for(const p of S.patches){bracket(p.x0,p.x1,p.top,'rgba(255,255,255,.75)');
+    const left=Math.max(0,Math.ceil(p.dur-(S.t-p.t0)));
+    tall(`${PM[p.type].name} ${p.gen?GEN[p.gen]+' ':''}${left}s`,X(p.x0)+5,Y(p.top)+f+5,f,'#fff',.74)}
+  // 待貼
+  if(S.pending){const pr=S.pending.prod,x0=clamp(S.pending.x-pr.w/2,0,60-pr.w);
+    bracket(x0,x0+pr.w,pr.top,'#ffe24a',[7,5]);
+    tall(`Tap to place “${pr.name}”`,X(x0+pr.w/2),Math.max(Y(pr.top)-8,58),small?15:20,'#ffe24a',.74,'center')}
+  // 鐘
+  tall(hhmm(hour()),10,small?34:52,small?34:54,'#e8d33a',.6);
+  tall('Day  '+S.day+'  ',10,(small?34:52)+f+6,f,'rgba(150,215,240,.9)',.8);
+}
+
+/* ───────── 紙條 ───────── */
+const SLIPS={
+  laundry:d=>({who:'Mum',at:d.lh,pay:15,text:`Uniforms dry by ${d.lh}:00, please. Two white ones. Don’t let them get rained on again.`,
+    now:()=>`${Math.round(S.L)}% wet now`,judge:()=>S.L<=5?null:`Still ${Math.round(S.L)}% wet`}),
+  paddy:d=>({who:'Dad',at:d.ph,pay:25,text:`I check the field at ${d.ph-12}. The water should be 8 cm.`,
+    now:()=>`Now ${S.W.toFixed(1)} cm`,judge:()=>S.W>=8?null:`Only ${S.W.toFixed(1)} cm`}),
+  nap:d=>({who:'Grandma',at:15,pay:20,text:'I nap from 1 to 3. Over 30 degrees indoors and I wake up.',
+    now:()=>`Indoors ${S.T.toFixed(1)}°`+(hour()>=13?(S.napThun?', woken by thunder':S.napBad>=4?', woken by heat':', asleep'):''),
+    judge:()=>S.napThun?'Woken by thunder':S.napBad>=4?'Woken by heat':null}),
+  chilli:d=>({who:'Mum',at:17,pay:30,text:'I collect the chillies on the mat at 5. Bone dry. The buyer comes tomorrow.',
+    now:()=>`${Math.round(S.C)}% dry now`,judge:()=>S.C>=98?null:`Only ${Math.round(S.C)}% dry`}),
+  trike:d=>({who:'Uncle',at:16,pay:10,text:'Just washed the tuk-tuk. It’s by the field. No rain on it from 2 to 4.',
+    now:()=>S.trikeRain>1.5?'Got wet':'It’s dry',judge:()=>S.trikeRain>1.5?'It got wet':null})
+};
+function dealSlips(){
+  const d={lh:S.day===1?11:10+Math.floor(Math.random()*3),ph:S.day===1?14:13+Math.floor(Math.random()*3)};
+  let ids=['laundry','paddy','chilli'];
+  if(S.day===1)ids.push('nap');else if(S.day===2)ids.push('trike');else{ids.push('nap');if(Math.random()<.7)ids.push('trike')}
+  S.trike=ids.includes('trike');
+  const box=$('#slips');box.innerHTML='';
+  S.slips=ids.map((id,i)=>{const s={id,state:'open',...SLIPS[id](d)};
+    const el=document.createElement('div');el.className='slip';el.style.transform=`rotate(${((h2(i,S.day)-.5)*4.4).toFixed(2)}deg)`;
+    el.style.marginTop=Math.round(h2(S.day,i+9)*14)+'px';
+    el.innerHTML=`<span class="who">${s.who}：</span>${s.text}<span class="now"></span><span class="pay" title="${s.pay} rupees attached">${s.pay}</span><div class="stamp"></div>`;
+    box.appendChild(el);s.el=el;return s}).sort((a,b)=>a.at-b.at);
+  S.slips.forEach(s=>box.appendChild(s.el));
+}
+function judge(s){
+  const why=s.judge();s.state=why?'no':'ok';s.why=why;s.el.classList.add(s.state);
+  s.el.querySelector('.stamp').innerHTML=`<span>${why?why:'Collect  '+s.pay+' rupees'}</span>`;
+  s.el.querySelector('.now').textContent='';
+  if(!why){S.money+=s.pay;sfx.ok();sfx.coin(5,.35);say(`${s.who}’s note is done. ${s.pay} rupees in the tin`)}
+  else{sfx.no();say(`${s.who}’s note failed: ${why}`)}
+  ui();
+}
+
+/* ───────── 介面 ───────── */
+const lcd=$('#lcd');let sayT=0;
+function idle(){lcd.innerHTML=S.pending?`Tap the scan window to place “${S.pending.prod.name}”`:`Credit<b>${S.credit}</b>rupees`}
+function say(msg,ms=2600){lcd.textContent=msg;clearTimeout(sayT);sayT=setTimeout(idle,ms)}
+const keysEl=$('#keys');
+P.forEach((p,i)=>{const b=document.createElement('button');b.className='key';b.type='button';
+  b.innerHTML=`<span class="c">${p.code}</span><span class="n">${p.name}<small>${p.por} · from ${p.src}</small></span><span class="p">${p.price}<small>rupees</small></span>`;
+  b.addEventListener('click',()=>buy(p,0));keysEl.appendChild(b)});
+const rb=document.createElement('button');rb.className='key';rb.id='recopy';rb.type='button';keysEl.appendChild(rb);
+rb.addEventListener('click',()=>{if(S.last)buy(S.last.prod,S.last.gen+1)});
+function ui(){
+  $('#tin').textContent=S.money;
+  document.querySelectorAll('.coin').forEach(c=>c.disabled=S.money<+c.dataset.c);
+  const l=S.last;
+  if(l&&l.gen<3){rb.disabled=false;rb.innerHTML=`<span class="c">⧉</span><span class="n">Copy again<small>${l.prod.name} ${GEN[l.gen+1]} · fades to ${Math.round(Math.pow(.6,l.gen+1)*100)}%</small></span><span class="p">${Math.ceil(l.prod.price/2)}<small>rupees</small></span>`}
+  else{rb.disabled=true;rb.innerHTML=`<span class="c">⧉</span><span class="n">Copy again<small>${l?'Too faint to print':'Buy an original first'}</small></span><span class="p">–</span>`}
+  if(!sayT||lcd.textContent==='Standby')idle();
+}
+document.querySelectorAll('.coin').forEach(c=>c.addEventListener('click',()=>{
+  const d=+c.dataset.c;if(!S.run||S.money<d)return;S.money-=d;S.credit+=d;sfx.coin(d);clearTimeout(sayT);sayT=0;ui();idle()}));
+$('#refund').addEventListener('click',()=>{if(!S.credit)return;S.money+=S.credit;S.credit=0;sfx.coin(2);sfx.coin(5,.12);clearTimeout(sayT);sayT=0;ui();idle()});
+$('#snd').addEventListener('click',e=>{e.stopPropagation();soundOn=!soundOn;if(master)master.gain.setTargetAtTime(soundOn?.9:0,now(),.03);e.currentTarget.textContent='Sound  '+(soundOn?'on':'off')});
+
+function buy(prod,gen){
+  if(!S.run)return;sfx.key();
+  if(S.pending){sfx.deny();say('Place the last one first');return}
+  if(S.vending)return;
+  const price=gen?Math.ceil(prod.price/2):prod.price;
+  if(S.credit<price){sfx.deny();say(`${prod.name} is ${price} rupees, ${price-S.credit} short`);return}
+  S.credit-=price;S.vending=true;S.last={prod,gen};
+  S.log.push({h:hour(),name:prod.name,src:prod.src,gen,price});
+  sfx.vend();say(`Copying ${prod.name} from ${prod.src}…`,900);ui();
+  setTimeout(()=>{S.vending=false;if(!S.run)return;
+    if(prod.id==='thun')thunder(gen);
+    else{S.pending={prod,gen,x:prod.aim};glass.classList.add('aim');clearTimeout(sayT);sayT=0;idle()}
+  },820);
+}
+function paste(){
+  const pd=S.pending;if(!pd||!S.run)return;const pr=pd.prod,x0=clamp(pd.x-pr.w/2,0,60-pr.w);
+  S.patches.push({type:pr.id,x0,x1:x0+pr.w,top:pr.top,t0:S.t,dur:DUR,s:Math.pow(.6,pd.gen),gen:pd.gen,env:0,id:++S.pid});
+  S.pending=null;glass.classList.remove('aim');sfx.paste();idle();
+}
+function thunder(gen){
+  S.flash=1;strike(20+Math.random()*30);
+  if(AC){master.gain.setTargetAtTime(soundOn?.9*Math.pow(.6,gen):0,now(),.01);setTimeout(()=>master.gain.setTargetAtTime(soundOn?.9:0,now(),.2),3200)}
+  sfx.thunder();
+  const mk=S.monkey;
+  if(mk&&mk.st!=='flee'){mk.st='flee';mk.dir=-1;sfx.monkey();say('The monkey ran off')}
+  else say('A clap of thunder, no rain');
+  const h=hour();if(h>=13&&h<15&&S.slips.some(s=>s.id==='nap'&&s.state==='open')){S.napThun=true;say('The thunder woke Grandma')}
+}
+function glassX(e){const r=glass.getBoundingClientRect();return clamp((e.clientX-r.left-glass.clientLeft)/glass.clientWidth)*60}
+glass.addEventListener('pointermove',e=>{if(S.pending)S.pending.x=glassX(e)});
+glass.addEventListener('click',e=>{if(e.target.closest('#snd,#boot'))return;if(S.pending){S.pending.x=glassX(e);paste()}});
+addEventListener('keydown',e=>{
+  if(!S.pending)return;
+  if(e.key==='ArrowLeft'){S.pending.x=clamp(S.pending.x-2,0,60);e.preventDefault()}
+  else if(e.key==='ArrowRight'){S.pending.x=clamp(S.pending.x+2,0,60);e.preventDefault()}
+  else if(e.key==='Enter'){paste();e.preventDefault()}
+});
+$('#boot').addEventListener('click',()=>{initAudio();if(AC&&AC.state==='suspended')AC.resume();$('#boot').remove();sfx.boot();startDay()});
+
+/* ───────── 一天 ───────── */
+function startDay(){
+  Object.assign(S,{t:0,run:true,L:100,C:0,T:26,W:S.day===1?5:3+Math.random()*3.5,patches:[],pending:null,log:[],monkey:null,
+    napBad:0,napThun:false,trikeRain:0,vending:false});
+  S.monkeyAt=S.day===1?[10.6]:[9+Math.random()*3,12.5+Math.random()*3.3].slice(0,1+(Math.random()<.6));
+  dealSlips();glass.classList.remove('aim');sayT=0;ui();idle();
+  say(S.day===1?'6:00. The notes are on the machine. Mind the times':'6:00. Dad put 30 rupees in the tin',3600);
+}
+const ov1=(p,a,b)=>clamp((Math.min(p.x1,b)-Math.max(p.x0,a))/(b-a));
+function sim(dt){
+  S.t+=dt;const h=hour();
+  const cov={};for(const z of ['mat','house','line','trike','paddy'])cov[z]={rain:0,dz:0,wind:0,sun:0,cloud:0,mist:0};
+  const Z={mat:[5,9.5],house:[12,22],line:[24,29.6],trike:[31,34],paddy:[36,56]};
+  let wAll=0;
+  for(const p of S.patches){const age=S.t-p.t0;p.env=clamp(age/1.5)*clamp((p.dur-age)/3);if(p.type==='wind')wAll+=p.env*p.s}
+  for(const p of S.patches){
+    if(p.type!=='wind'&&wAll>0){const d=.55*wAll*dt;p.x0+=d;p.x1+=d}     // 風把別的天氣吹往右
+    for(const z in Z)cov[z][p.type]=Math.min(1.5,cov[z][p.type]+ov1(p,Z[z][0],Z[z][1])*p.env*p.s)}
+  S.patches=S.patches.filter(p=>S.t-p.t0<p.dur&&p.x0<60);
+  windLine=cov.line.wind;windAny=clamp(wAll);
+  let c=cov.paddy;S.W=clamp(S.W+(-.02-.06*c.sun+.5*c.rain+.1*c.dz)*dt,0,15);
+  c=cov.line;{const wet=8*c.rain+2*c.dz+.4*c.mist,dry=c.rain>.05?0:.25*(1-.5*clamp(c.cloud))+2.2*c.wind+1.2*c.sun;S.L=clamp(S.L+(wet-dry)*dt,0,100)}
+  c=cov.mat;const eating=S.monkey&&S.monkey.st==='eat';
+  S.C=clamp(S.C+(.15+2.5*c.sun+.5*c.wind-6*c.rain-1.5*c.dz-.5*c.mist-(eating?4:0))*dt,0,100);
+  c=cov.house;{const amb=26+8*Math.sin(Math.PI*(h-6)/16),tg=amb+4*c.sun-4.5*c.cloud-2*c.wind-5*c.rain-2*c.dz-7*c.mist;S.T+=(tg-S.T)*(1-Math.exp(-dt/6))}
+  if(h>=13&&h<15&&S.T>30)S.napBad+=dt;
+  if(S.trike&&h>=14&&h<16)S.trikeRain+=(cov.trike.rain+cov.trike.dz*.5)*dt;
+  // 猴子
+  if(S.monkeyAt.length&&h>=S.monkeyAt[0]){S.monkeyAt.shift();if(!S.monkey){S.monkey={x:60,dir:1,st:'come',eat:0};sfx.monkey();say('A monkey is coming along the field. It wants the chillies',3200)}}
+  const mk=S.monkey;if(mk){
+    if(mk.st==='come'){mk.x-=3.2*dt;if(mk.x<=8.2){mk.st='eat';sfx.monkey()}}
+    else if(mk.st==='eat'){mk.eat+=dt;if(Math.random()<dt*.5)sfx.monkey();if(mk.eat>8){mk.st='flee';mk.dir=-1}}
+    else{mk.x+=9*dt;if(mk.x>61)S.monkey=null}}
+  if(S.flash>0)S.flash=Math.max(0,S.flash-dt*1.6);
+  for(const s of S.slips)if(s.state==='open'&&h>=s.at)judge(s);
+  if(S.t>=DAYLEN)endDay();
+}
+let nowT=0;
+function liveSlips(){for(const s of S.slips)if(s.state==='open')s.el.querySelector('.now').textContent=s.now()}
+
+function endDay(){
+  S.run=false;S.pending=null;glass.classList.remove('aim');S.patches=[];setBeds();
+  if(S.credit){S.money+=S.credit;S.credit=0}
+  const ok=S.slips.filter(s=>s.state==='ok').length;S.done+=ok;S.total+=S.slips.length;
+  const spent=S.log.reduce((a,l)=>a+l.price,0);
+  const rows=S.log.map(l=>`<div class="r"><span>${hhmm(l.h)} ${l.name}（${GEN[l.gen]}）<span class="dim">${l.gen?'':' from '+l.src}</span></span><span>${l.price}</span></div>`).join('')||'<div class="dim">Nothing was copied today.</div>';
+  const sl=S.slips.map(s=>`<div class="r"><span>${s.state==='ok'?'✓':'✗'} ${s.who}：${s.state==='ok'?'Done':s.why}</span><span>${s.state==='ok'?'+'+s.pay:''}</span></div>`).join('');
+  $('#rc').innerHTML=`<h2>Day ${S.day} · 18:00, closing</h2><div class="dim">Weather Vending Machine · One household</div><hr>${rows}<hr>
+   <div class="r"><span>Copied today</span><span>${spent} rupees</span></div><hr>${sl}<hr>
+   <div class="r"><span>Notes</span><span>${ok} / ${S.slips.length}</span></div>
+   <div class="r"><span>Since we started</span><span>${S.done} / ${S.total}</span></div>
+   <div class="r"><span>Left in the tin</span><span>${S.money} rupees</span></div>
+   <div class="dim">Dad will add 30 rupees in the morning.</div>
+   <button type="button" id="next">On to tomorrow</button>`;
+  $('#rcWrap').classList.add('on');$('#rcWrap').scrollTop=0;sfx.print();
+  $('#next').addEventListener('click',()=>{$('#rcWrap').classList.remove('on');S.day++;S.money+=30;S.last=null;sfx.boot();startDay()});
+  $('#next').focus({preventScroll:true});
+}
+
+/* ───────── 主迴圈 ───────── */
+let last=performance.now(),acc=0;
+function frame(n){
+  const dt=Math.min(.1,(n-last)/1000);last=n;gt+=dt;
+  if(S.run){sim(dt);acc+=dt;if(acc>.25){acc=0;setBeds();liveSlips();$('#tin').textContent=S.money}}
+  sweep(dt);drawOv();
+  requestAnimationFrame(frame);
+}
+ui();lcd.textContent='Standby';
+requestAnimationFrame(frame);
+window.__wx={S,P,buy,paste,sim,endDay};   // 給測試用
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>METEO-MAT №04 — Máquina de clima</title><script>window.__t=function(c,s,x,y,m,k){s=String(s);var w=c.measureText(s).width;if(!m||w<=m){c.fillText(s,x,y);return}var f=c.font,r=Math.max(k||.45,m/w);c.font=f.replace(/([\d.]+)px/,function(_,n){return n*r+'px'});c.fillText(s,x,y,m);c.font=f};</script>
+  <style>
+    :root {
+      --bg-deep: #0e131b;
+      --bg-glow: rgba(74, 124, 168, 0.18);
+      --chassis: #e6dfd1;
+      --chassis-dark: #cfc6b4;
+      --chassis-shadow: #9b9280;
+      --trim: #2b303a;
+      --trim-light: #3d4452;
+      --glass-bg: #16202c;
+      --vfd-bg: #0a1412;
+      --vfd-fg: #5effc8;
+      --vfd-dim: #174436;
+      --amber: #ffb347;
+      --danger: #ff5e5e;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg-deep);
+      color: #e9edf2;
+      font-family: var(--font-sans);
+      overflow-x: hidden;
+    }
+
+    /* Fullscreen atmospheric canvas */
+    #weather-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      transition: opacity 0.8s ease;
+    }
+
+    /* Ambient background gradient layer */
+    .ambient-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 35% 30%, var(--bg-glow), transparent 60%),
+        radial-gradient(circle at 75% 75%, rgba(25, 35, 55, 0.6), transparent 65%);
+      transition: background 1.4s ease;
+    }
+
+    /* Main stage */
+    .stage {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 20px;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+
+    /* ================= VENDING MACHINE ================= */
+    .machine-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .machine {
+      width: 410px;
+      max-width: 100%;
+      background: linear-gradient(165deg, #efe9dc 0%, var(--chassis) 48%, var(--chassis-dark) 100%);
+      border-radius: 22px 22px 14px 14px;
+      padding: 18px 18px 22px;
+      box-shadow:
+        0 30px 70px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(255, 255, 255, 0.35) inset,
+        0 -8px 0 var(--chassis-shadow) inset;
+      position: relative;
+      transition: transform 0.12s ease;
+    }
+
+    .machine.shaking {
+      animation: machine-bump 0.35s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    @keyframes machine-bump {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      20% { transform: translate(-3px, 1px) rotate(-0.4deg); }
+      45% { transform: translate(3px, -1px) rotate(0.4deg); }
+      70% { transform: translate(-2px, 1px) rotate(-0.2deg); }
+    }
+
+    /* Top Header Plate */
+    .machine-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px 12px;
+      border-bottom: 2px solid rgba(0, 0, 0, 0.08);
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: 0.14em;
+      color: #232730;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-badge {
+      font-size: 9px;
+      background: #232730;
+      color: #efe9dc;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.08em;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: #6a655a;
+      letter-spacing: 0.12em;
+    }
+
+    .lamp-switch {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #555046;
+      cursor: pointer;
+      padding: 5px 9px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.06);
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      transition: all 0.15s ease;
+    }
+
+    .lamp-switch:hover { background: rgba(0, 0, 0, 0.1); }
+    .lamp-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffcf5c;
+      box-shadow: 0 0 8px #ffcf5c;
+      transition: all 0.2s ease;
+    }
+    .machine.lamp-off .lamp-dot {
+      background: #555;
+      box-shadow: none;
+    }
+
+    /* Display Showcase Window */
+    .showcase {
+      position: relative;
+      background: linear-gradient(180deg, #1b2736 0%, #111822 100%);
+      border-radius: 12px;
+      padding: 14px 12px 12px;
+      border: 4px solid var(--trim);
+      box-shadow:
+        0 8px 20px rgba(0, 0, 0, 0.45) inset,
+        0 2px 0 rgba(255, 255, 255, 0.5);
+      overflow: hidden;
+      transition: filter 0.35s ease;
+    }
+
+    /* Fluorescent top tube glow */
+    .showcase::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 10%;
+      right: 10%;
+      height: 16px;
+      background: radial-gradient(ellipse at top, rgba(225, 244, 255, 0.55), transparent 75%);
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    /* Glass reflection */
+    .showcase::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(125deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.01) 35%, transparent 50%);
+      pointer-events: none;
+    }
+
+    .machine.lamp-off .showcase::before { opacity: 0.04; }
+    .machine.lamp-off .showcase { filter: brightness(0.48) saturate(0.75); }
+
+    .shelf-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px 10px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      position: relative;
+      padding: 4px 2px 0;
+      border-radius: 8px;
+      transition: background 0.2s ease, transform 0.15s ease;
+    }
+
+    .slot:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .slot.selected {
+      background: rgba(94, 255, 200, 0.08);
+      box-shadow: 0 0 0 1px rgba(94, 255, 200, 0.35) inset;
+    }
+
+    .bottle-stage {
+      width: 68px;
+      height: 82px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      position: relative;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .slot:hover .bottle-stage {
+      transform: translateY(-3px);
+    }
+
+    .slot.dropping .bottle-stage {
+      animation: bottle-drop 0.45s cubic-bezier(0.55, 0.055, 0.675, 0.19) forwards;
+    }
+
+    @keyframes bottle-drop {
+      0% { transform: translateY(0) scale(1); opacity: 1; }
+      60% { transform: translateY(36px) scale(0.9); opacity: 0.4; }
+      100% { transform: translateY(55px) scale(0.7); opacity: 0; }
+    }
+
+    .shelf-ledge {
+      width: 100%;
+      height: 5px;
+      background: linear-gradient(180deg, #525d6d, #2d3542);
+      border-radius: 2px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+      margin-top: 2px;
+    }
+
+    .slot-label {
+      width: 100%;
+      margin-top: 5px;
+      background: #e9e4d8;
+      color: #1e232a;
+      border-radius: 4px;
+      padding: 3px 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    .slot-code {
+      color: #6b665c;
+      font-size: 9px;
+    }
+
+    .slot-price {
+      color: #15191f;
+    }
+
+    .vend-btn {
+      width: 100%;
+      margin-top: 5px;
+      height: 22px;
+      border: none;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #3c4350, #272c35);
+      color: #b7c0ce;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      box-shadow:
+        0 2px 0 #14171d,
+        0 1px 0 rgba(255, 255, 255, 0.15) inset;
+      transition: all 0.1s ease;
+    }
+
+    .vend-btn:active {
+      transform: translateY(1px);
+      box-shadow: 0 1px 0 #14171d;
+    }
+
+    .vend-led {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #484f5c;
+      transition: all 0.2s ease;
+    }
+
+    .slot.affordable .vend-led {
+      background: #44ff99;
+      box-shadow: 0 0 7px #44ff99;
+    }
+
+    .slot.affordable .vend-btn {
+      color: #eef4f0;
+    }
+
+    /* Control Deck (VFD + Coin Slot + Keypad) */
+    .control-deck {
+      margin-top: 14px;
+      background: var(--trim);
+      border-radius: 10px;
+      padding: 12px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      box-shadow:
+        0 4px 10px rgba(0, 0, 0, 0.35) inset,
+        0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    .vfd-screen {
+      background: var(--vfd-bg);
+      border-radius: 6px;
+      padding: 9px 11px;
+      border: 2px solid #1a2129;
+      box-shadow: 0 0 16px rgba(0, 0, 0, 0.8) inset;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 76px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .vfd-screen::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.16) 0px,
+        rgba(0, 0, 0, 0.16) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      pointer-events: none;
+    }
+
+    .vfd-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: var(--font-mono);
+    }
+
+    .vfd-label {
+      font-size: 9px;
+      color: #469d82;
+      letter-spacing: 0.12em;
+    }
+
+    .vfd-credit {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--vfd-fg);
+      text-shadow: 0 0 8px rgba(94, 255, 200, 0.55);
+      letter-spacing: 0.05em;
+    }
+
+    .vfd-msg {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #9fffe0;
+      text-shadow: 0 0 6px rgba(94, 255, 200, 0.4);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 6px;
+    }
+
+    .vfd-msg.warn {
+      color: var(--amber);
+      text-shadow: 0 0 6px rgba(255, 179, 71, 0.45);
+    }
+
+    .coin-unit {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #21252d;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid #3c4350;
+    }
+
+    .coin-slot-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #576070, #232830);
+      border: 2px solid #6b7485;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+      transition: transform 0.1s ease;
+    }
+
+    .coin-slot-btn:hover {
+      border-color: var(--vfd-fg);
+    }
+
+    .coin-slot-btn:active {
+      transform: scale(0.95);
+    }
+
+    .coin-slit {
+      width: 5px;
+      height: 24px;
+      background: #0a0c10;
+      border-radius: 3px;
+      box-shadow: 0 0 4px rgba(94, 255, 200, 0.35);
+    }
+
+    .coin-unit-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mini-hw-btn {
+      background: #353c48;
+      border: 1px solid #4d5666;
+      color: #c7d0dd;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      padding: 3px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .mini-hw-btn:hover { background: #434c5b; }
+    .mini-hw-btn:active { transform: translateY(1px); }
+
+    /* Bottom Pickup Chute */
+    .chute-section {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1fr 74px;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .pickup-chute {
+      background: linear-gradient(180deg, #10141a 0%, #1c222b 100%);
+      border-radius: 10px;
+      border: 3px solid var(--trim);
+      height: 82px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.65) inset;
+      cursor: pointer;
+    }
+
+    .chute-flap {
+      position: absolute;
+      inset: 4px;
+      background: linear-gradient(180deg, rgba(48, 56, 68, 0.85), rgba(28, 33, 41, 0.92));
+      border-radius: 6px;
+      border-top: 2px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: #6b7585;
+      transform-origin: top center;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .pickup-chute.has-item .chute-flap {
+      transform: perspective(300px) rotateX(68deg);
+      opacity: 0.25;
+    }
+
+    .chute-item {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      border-radius: 8px;
+      background: rgba(94, 255, 200, 0.08);
+      border: 1px solid rgba(94, 255, 200, 0.35);
+      animation: chute-pulse 1.6s infinite ease-in-out;
+    }
+
+    @keyframes chute-pulse {
+      0%, 100% { box-shadow: 0 0 8px rgba(94, 255, 200, 0.15); }
+      50% { box-shadow: 0 0 18px rgba(94, 255, 200, 0.45); }
+    }
+
+    .chute-cta {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--vfd-fg);
+      line-height: 1.35;
+    }
+
+    .change-cup {
+      background: linear-gradient(180deg, #161a21, #242a34);
+      border-radius: 10px;
+      border: 3px solid var(--trim);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      color: #6b7585;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55) inset;
+      position: relative;
+    }
+
+    .machine-feet {
+      width: 86%;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 12px;
+    }
+    .foot {
+      width: 34px;
+      height: 10px;
+      background: #1b1f26;
+      border-radius: 0 0 6px 6px;
+    }
+
+    /* ================= SIDE CONSOLE ================= */
+    .console {
+      width: 360px;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel {
+      background: rgba(20, 27, 38, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 16px 18px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .panel-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: #8fa1b8;
+      text-transform: uppercase;
+    }
+
+    /* Wallet Coins */
+    .wallet-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .wallet-balance {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: #f4f7fa;
+    }
+
+    .coin-tray {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .coin-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 10px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      color: #d9e2ec;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      transition: all 0.15s ease;
+    }
+
+    .coin-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+      transform: translateY(-2px);
+      border-color: rgba(94, 255, 200, 0.45);
+    }
+
+    .coin-btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .coin-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .coin-disc {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 800;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.45), 0 1px 0 rgba(255,255,255,0.4) inset;
+    }
+
+    .c-10 { background: linear-gradient(145deg, #c97b4b, #8b4c28); color: #fff1e6; }
+    .c-50 { background: linear-gradient(145deg, #d7dde4, #9aa3ad); color: #1f242b; border: 2px solid #eef2f6; }
+    .c-100 { background: linear-gradient(145deg, #e7edf2, #aeb8c4); color: #1b2026; }
+    .c-500 { background: linear-gradient(145deg, #f3d778, #bfa042); color: #2b2208; }
+
+    /* Active Atmosphere Card */
+    .atmo-empty {
+      text-align: center;
+      padding: 18px 8px;
+      color: #7d8da1;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .atmo-active {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .atmo-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .atmo-icon-box {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .atmo-name {
+      font-size: 17px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .atmo-en {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--vfd-fg);
+      margin-top: 2px;
+    }
+
+    .atmo-poem {
+      font-size: 13px;
+      line-height: 1.65;
+      color: #c5d1df;
+      margin: 0;
+      padding-left: 10px;
+      border-left: 2px solid rgba(94, 255, 200, 0.45);
+    }
+
+    .atmo-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: rgba(0, 0, 0, 0.25);
+      border-radius: 8px;
+      padding: 7px 8px;
+      text-align: center;
+    }
+
+    .stat-k {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      color: #7c8da3;
+      display: block;
+    }
+
+    .stat-v {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #e6eef7;
+      margin-top: 2px;
+      display: block;
+    }
+
+    /* Audio & Intensity Controls */
+    .audio-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .mute-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #e9edf2;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .mute-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .mute-btn.muted { color: #ff8e8e; border-color: rgba(255, 94, 94, 0.35); }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--vfd-fg);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(94, 255, 200, 0.6);
+    }
+
+    /* Collection Shelf */
+    .collection-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+    }
+
+    .col-item {
+      aspect-ratio: 1;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      cursor: default;
+      transition: all 0.2s ease;
+    }
+
+    .col-item.unlocked {
+      background: rgba(255, 255, 255, 0.07);
+      border-style: solid;
+      border-color: rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+    }
+
+    .col-item.unlocked:hover {
+      transform: translateY(-2px);
+      border-color: var(--vfd-fg);
+    }
+
+    .col-item.active-now {
+      border-color: var(--vfd-fg);
+      box-shadow: 0 0 12px rgba(94, 255, 200, 0.28);
+      background: rgba(94, 255, 200, 0.1);
+    }
+
+    .col-count {
+      position: absolute;
+      bottom: -4px;
+      right: -4px;
+      background: #222936;
+      color: var(--vfd-fg);
+      border: 1px solid rgba(94, 255, 200, 0.45);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      padding: 1px 4px;
+      border-radius: 99px;
+    }
+
+    .hint-footer {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #6b7d93;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    /* Bottle internal micro-animations */
+    @keyframes float-slow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+    @keyframes flicker-zap {
+      0%, 88%, 100% { opacity: 0.15; }
+      90%, 94% { opacity: 1; }
+      92% { opacity: 0.3; }
+    }
+    .anim-float { animation: float-slow 3.2s ease-in-out infinite; }
+    .anim-zap { animation: flicker-zap 3.8s infinite; }
+
+    @media (max-width: 840px) {
+      .stage { padding: 16px 12px; gap: 20px; }
+      .machine { width: 100%; max-width: 400px; }
+      .console { width: 100%; max-width: 400px; }
+    }
+  </style>
+<style>.vfd-msg{white-space:normal!important;font-size:10px;line-height:1.35;overflow:visible!important}</style></head>
+<body>
+  <div class="ambient-backdrop" id="ambient-backdrop"></div>
+  <canvas id="weather-canvas"></canvas>
+
+  <main class="stage">
+    <!-- ================= VENDING MACHINE ================= -->
+    <section class="machine-wrap" aria-label="Máquina expendedora de clima">
+      <div class="machine" id="machine">
+        <header class="machine-header">
+          <div class="brand">
+            <div class="brand-title">
+              METEO-MAT <span class="brand-badge">№04</span>
+            </div>
+            <div class="brand-sub">ATMOSPHERE VENDING · Máquina de clima</div>
+          </div>
+          <button class="lamp-switch" id="lamp-btn" title="Encender o apagar la luz de la vitrina">
+            <span class="lamp-dot"></span>
+            <span>LAMP</span>
+          </button>
+        </header>
+
+        <!-- Glass Showcase -->
+        <div class="showcase" id="showcase">
+          <div class="shelf-grid" id="shelf-grid"></div>
+        </div>
+
+        <!-- VFD & Coin Slot -->
+        <div class="control-deck">
+          <div class="vfd-screen">
+            <div class="vfd-top">
+              <span class="vfd-label">CREDIT / Saldo</span>
+              <span class="vfd-credit" id="vfd-credit">¥0</span>
+            </div>
+            <div class="vfd-msg" id="vfd-msg">READY · Mete monedas o elige un clima</div>
+          </div>
+
+          <div class="coin-unit">
+            <button class="coin-slot-btn" id="quick-coin-btn" title="Meter rápido ¥100 (tecla C)">
+              <span class="coin-slit"></span>
+            </button>
+            <div class="coin-unit-actions">
+              <button class="mini-hw-btn" id="return-btn" title="Devolver monedas (tecla R)">Cambio</button>
+              <button class="mini-hw-btn" id="bump-btn" title="Dar un golpecito a la máquina">Golpe</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pickup Chute & Change Cup -->
+        <div class="chute-section">
+          <div class="pickup-chute" id="pickup-chute" title="Haz clic para sacar la botella">
+            <div class="chute-flap" id="chute-flap">PUSH · RECOGIDA</div>
+            <div class="chute-item" id="chute-item" style="display:none;"></div>
+          </div>
+          <div class="change-cup" id="change-cup">
+            <span>CHANGE</span>
+            <span style="font-size:11px;color:#9fb0c4;margin-top:2px;" id="change-last">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="machine-feet">
+        <div class="foot"></div>
+        <div class="foot"></div>
+      </div>
+    </section>
+
+    <!-- ================= SIDE CONSOLE ================= -->
+    <aside class="console">
+      <!-- Pocket Wallet -->
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">POCKET COINS · Tus monedas</span>
+          <span class="wallet-balance" id="wallet-balance">¥1,000</span>
+        </div>
+        <div class="coin-tray">
+          <button class="coin-btn" data-coin="10">
+            <span class="coin-disc c-10">10</span>
+            <span>+¥10</span>
+          </button>
+          <button class="coin-btn" data-coin="50">
+            <span class="coin-disc c-50">50</span>
+            <span>+¥50</span>
+          </button>
+          <button class="coin-btn" data-coin="100">
+            <span class="coin-disc c-100">100</span>
+            <span>+¥100</span>
+          </button>
+          <button class="coin-btn" data-coin="500">
+            <span class="coin-disc c-500">500</span>
+            <span>+¥500</span>
+          </button>
+        </div>
+        <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:11px;color:#7e90a6;">Haz clic en una moneda o pulsa C para meter ¥100</span>
+          <button class="mini-hw-btn" id="refill-btn" style="display:none;">Hallar ¥500</button>
+        </div>
+      </section>
+
+      <!-- Released Weather Chamber -->
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">ATMOSPHERE · Clima en el aire</span>
+          <button class="mini-hw-btn" id="clear-weather-btn" style="display:none;">Guardar el clima</button>
+        </div>
+        <div id="atmo-container">
+          <div class="atmo-empty">
+            Todavía no has soltado ningún clima.<br />
+            Compra una botella de clima y ábrela en la recogida.
+          </div>
+        </div>
+        <div class="audio-row" style="margin-top:12px;">
+          <button class="mute-btn" id="mute-btn">🔊 Sonido: sí</button>
+          <input type="range" id="volume-slider" min="0" max="100" value="72" title="Volumen" />
+        </div>
+      </section>
+
+      <!-- Collection Shelf -->
+      <section class="panel">
+        <div class="panel-head">
+          <span class="panel-title">COLLECTION · Vitrina de climas</span>
+          <span class="panel-title" id="col-progress">0 / 6</span>
+        </div>
+        <div class="collection-grid" id="collection-grid"></div>
+      </section>
+
+      <div class="hint-footer">
+        Teclas: [1-6] comprar · [C] meter ¥100 · [R] cambio · [M] silencio
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (() => {
+      // =========================================================
+      // 1. WEATHER CATALOG
+      // =========================================================
+      const WEATHERS = [
+        {
+          id: "rain",
+          code: "01",
+          name: "Llovizna · musgo de tarde",
+          en: "DRIZZLE // MOSS ALLEY",
+          price: 180,
+          temp: "17°C",
+          pressure: "1008 hPa",
+          humidity: "88%",
+          glow: "rgba(70, 130, 180, 0.24)",
+          accent: "#72b7ff",
+          poem: "La lluvia gotea del alero de chapa a golpecitos. El asfalto acaba de mojarse y el aire huele un poco a musgo y a tierra.",
+          bottleColor: "#4f86b8",
+          capColor: "#b8c4d0"
+        },
+        {
+          id: "storm",
+          code: "02",
+          name: "Nubarrón · noche de verano",
+          en: "THUNDERHEAD // SUMMER NIGHT",
+          price: 240,
+          temp: "23°C",
+          pressure: "994 hPa",
+          humidity: "94%",
+          glow: "rgba(104, 84, 196, 0.26)",
+          accent: "#b298ff",
+          poem: "Una luz violeta parpadea en el fondo de las nubes y tres segundos después llega el trueno. Sentado junto a la ventana, notas temblar toda la noche de verano.",
+          bottleColor: "#534694",
+          capColor: "#2d313d"
+        },
+        {
+          id: "snow",
+          code: "03",
+          name: "Primera nieve · farola",
+          en: "FIRST SNOW // MIDNIGHT LAMP",
+          price: 220,
+          temp: "-2°C",
+          pressure: "1021 hPa",
+          humidity: "72%",
+          glow: "rgba(170, 210, 245, 0.22)",
+          accent: "#d6eeff",
+          poem: "Alguien le ha bajado el volumen al mundo. La nieve fina gira en silencio en la luz naranja de una farola y las horas van tan despacio que parecen heladas.",
+          bottleColor: "#8fb7d6",
+          capColor: "#eef5fb"
+        },
+        {
+          id: "autumn",
+          code: "04",
+          name: "Viento dorado · otoño claro",
+          en: "GOLDEN BREEZE // CRISP AUTUMN",
+          price: 150,
+          temp: "19°C",
+          pressure: "1018 hPa",
+          humidity: "48%",
+          glow: "rgba(235, 160, 72, 0.22)",
+          accent: "#ffc266",
+          poem: "El sol de las cuatro tiñe de ámbar el borde de las hojas. El viento cruza las copas secas y a lo lejos suena limpio un carillón de bambú.",
+          bottleColor: "#d48a3e",
+          capColor: "#f0d3a8"
+        },
+        {
+          id: "fog",
+          code: "05",
+          name: "Niebla marina · faro al alba",
+          en: "SEA FOG // DAWN LIGHTHOUSE",
+          price: 200,
+          temp: "11°C",
+          pressure: "1012 hPa",
+          humidity: "97%",
+          glow: "rgba(96, 175, 168, 0.22)",
+          accent: "#7ce0d6",
+          poem: "La marea se va y vuelve, y una niebla lechosa pasa por encima del rompeolas. Cada pocos segundos suena a lo lejos una sirena grave y cálida.",
+          bottleColor: "#4d918b",
+          capColor: "#c8dcd9"
+        },
+        {
+          id: "aurora",
+          code: "06",
+          name: "Aurora · noche de tormenta solar",
+          en: "AURORA // SOLAR WIND",
+          price: 380,
+          temp: "-14°C",
+          pressure: "1004 hPa",
+          humidity: "55%",
+          glow: "rgba(72, 224, 176, 0.24)",
+          accent: "#5effc8",
+          poem: "El viento solar choca con la atmósfera y cae en cortinas de jade y violeta que respiran. Detrás, las estrellas parpadean en silencio.",
+          bottleColor: "#2d6d68",
+          capColor: "#1e2733"
+        }
+      ];
+
+      // =========================================================
+      // 2. PROCEDURAL WEB AUDIO ENGINE (ZERO EXTERNAL ASSETS)
+      // =========================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.masterGain = null;
+          this.ambienceGain = null;
+          this.noiseBuffers = {};
+          this.activeNodes = [];
+          this.activeTimers = [];
+          this.muted = false;
+          this.volume = 0.72;
+          this.currentId = null;
+        }
+
+        ensure() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = this.muted ? 0 : this.volume;
+            this.masterGain.connect(this.ctx.destination);
+
+            this.ambienceGain = this.ctx.createGain();
+            this.ambienceGain.gain.value = 0.85;
+            this.ambienceGain.connect(this.masterGain);
+
+            this._buildNoiseBuffers();
+          }
+          if (this.ctx.state === "suspended") {
+            this.ctx.resume();
+          }
+        }
+
+        _buildNoiseBuffers() {
+          const sr = this.ctx.sampleRate;
+          const len = sr * 3;
+
+          // White noise
+          const white = this.ctx.createBuffer(1, len, sr);
+          const wData = white.getChannelData(0);
+          for (let i = 0; i < len; i++) wData[i] = Math.random() * 2 - 1;
+          this.noiseBuffers.white = white;
+
+          // Pink noise (Paul Kellet's refined method)
+          const pink = this.ctx.createBuffer(1, len, sr);
+          const pData = pink.getChannelData(0);
+          let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.99886 * b0 + w * 0.0555179;
+            b1 = 0.99332 * b1 + w * 0.0750759;
+            b2 = 0.96900 * b2 + w * 0.1538520;
+            b3 = 0.86650 * b3 + w * 0.3104856;
+            b4 = 0.55000 * b4 + w * 0.5329522;
+            b5 = -0.7616 * b5 - w * 0.0168980;
+            pData[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+            b6 = w * 0.115926;
+          }
+          this.noiseBuffers.pink = pink;
+
+          // Brown noise
+          const brown = this.ctx.createBuffer(1, len, sr);
+          const brData = brown.getChannelData(0);
+          let lastOut = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            lastOut = (lastOut + 0.02 * w) / 1.02;
+            brData[i] = lastOut * 3.4;
+          }
+          this.noiseBuffers.brown = brown;
+        }
+
+        setMuted(m) {
+          this.muted = m;
+          if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setTargetAtTime(m ? 0 : this.volume, this.ctx.currentTime, 0.04);
+          }
+        }
+
+        setVolume(v) {
+          this.volume = v;
+          if (this.masterGain && this.ctx && !this.muted) {
+            this.masterGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.04);
+          }
+        }
+
+        // --- UI & Mechanical SFX ---
+        playCoin(amount = 100) {
+          this.ensure();
+          const t = this.ctx.currentTime;
+          const base = amount === 500 ? 2100 : amount === 100 ? 2600 : amount === 50 ? 2900 : 3200;
+
+          [base, base * 1.48].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, t + idx * 0.035);
+            g.gain.setValueAtTime(0.14, t + idx * 0.035);
+            g.gain.exponentialRampToValueAtTime(0.0008, t + idx * 0.035 + 0.22);
+            osc.connect(g).connect(this.masterGain);
+            osc.start(t + idx * 0.035);
+            osc.stop(t + idx * 0.035 + 0.24);
+          });
+        }
+
+        playButton() {
+          this.ensure();
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(750, t);
+          osc.frequency.exponentialRampToValueAtTime(220, t + 0.045);
+          g.gain.setValueAtTime(0.16, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+          osc.connect(g).connect(this.masterGain);
+          osc.start(t);
+          osc.stop(t + 0.06);
+        }
+
+        playError() {
+          this.ensure();
+          const t = this.ctx.currentTime;
+          [0, 0.11].forEach((offset, i) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = "square";
+            osc.frequency.setValueAtTime(i === 0 ? 420 : 310, t + offset);
+            g.gain.setValueAtTime(0.07, t + offset);
+            g.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.09);
+            osc.connect(g).connect(this.masterGain);
+            osc.start(t + offset);
+            osc.stop(t + offset + 0.1);
+          });
+        }
+
+        playVendSequence() {
+          this.ensure();
+          const t = this.ctx.currentTime;
+
+          // Servo whir
+          const whir = this.ctx.createOscillator();
+          const whirFilter = this.ctx.createBiquadFilter();
+          const whirGain = this.ctx.createGain();
+          whir.type = "sawtooth";
+          whir.frequency.setValueAtTime(95, t);
+          whir.frequency.linearRampToValueAtTime(145, t + 0.32);
+          whirFilter.type = "lowpass";
+          whirFilter.frequency.value = 340;
+          whirGain.gain.setValueAtTime(0.01, t);
+          whirGain.gain.linearRampToValueAtTime(0.09, t + 0.08);
+          whirGain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+          whir.connect(whirFilter).connect(whirGain).connect(this.masterGain);
+          whir.start(t);
+          whir.stop(t + 0.4);
+
+          // Heavy chute thud at +0.42s
+          const thudTime = t + 0.42;
+          const thud = this.ctx.createOscillator();
+          const thudGain = this.ctx.createGain();
+          thud.type = "sine";
+          thud.frequency.setValueAtTime(135, thudTime);
+          thud.frequency.exponentialRampToValueAtTime(42, thudTime + 0.16);
+          thudGain.gain.setValueAtTime(0.32, thudTime);
+          thudGain.gain.exponentialRampToValueAtTime(0.001, thudTime + 0.22);
+          thud.connect(thudGain).connect(this.masterGain);
+          thud.start(thudTime);
+          thud.stop(thudTime + 0.24);
+
+          // Plastic flap rattle
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = this.noiseBuffers.white;
+          const nf = this.ctx.createBiquadFilter();
+          nf.type = "bandpass";
+          nf.frequency.value = 950;
+          const ng = this.ctx.createGain();
+          ng.gain.setValueAtTime(0.14, thudTime + 0.03);
+          ng.gain.exponentialRampToValueAtTime(0.001, thudTime + 0.15);
+          noise.connect(nf).connect(ng).connect(this.masterGain);
+          noise.start(thudTime + 0.03);
+          noise.stop(thudTime + 0.16);
+        }
+
+        playCapOpen() {
+          this.ensure();
+          const t = this.ctx.currentTime;
+          // Fizzy hiss
+          const hiss = this.ctx.createBufferSource();
+          hiss.buffer = this.noiseBuffers.white;
+          const hp = this.ctx.createBiquadFilter();
+          hp.type = "highpass";
+          hp.frequency.value = 2600;
+          const hg = this.ctx.createGain();
+          hg.gain.setValueAtTime(0.18, t);
+          hg.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+          hiss.connect(hp).connect(hg).connect(this.masterGain);
+          hiss.start(t);
+          hiss.stop(t + 0.3);
+
+          // Bottle pop
+          const pop = this.ctx.createOscillator();
+          const pg = this.ctx.createGain();
+          pop.type = "sine";
+          pop.frequency.setValueAtTime(340, t + 0.02);
+          pop.frequency.exponentialRampToValueAtTime(680, t + 0.08);
+          pg.gain.setValueAtTime(0.22, t + 0.02);
+          pg.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+          pop.connect(pg).connect(this.masterGain);
+          pop.start(t + 0.02);
+          pop.stop(t + 0.14);
+        }
+
+        playReturnCoins() {
+          this.ensure();
+          [0, 0.07, 0.15, 0.24].forEach((d, i) => {
+            setTimeout(() => this.playCoin(i % 2 === 0 ? 100 : 50), d * 1000);
+          });
+        }
+
+        playBump() {
+          this.ensure();
+          const t = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(92, t);
+          osc.frequency.exponentialRampToValueAtTime(34, t + 0.14);
+          g.gain.setValueAtTime(0.28, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+          osc.connect(g).connect(this.masterGain);
+          osc.start(t);
+          osc.stop(t + 0.18);
+        }
+
+        // --- Weather Soundscapes ---
+        stopAmbience() {
+          this.activeTimers.forEach(id => clearInterval(id));
+          this.activeTimers = [];
+          this.activeNodes.forEach(node => {
+            try { node.stop && node.stop(); } catch (_) {}
+            try { node.disconnect && node.disconnect(); } catch (_) {}
+          });
+          this.activeNodes = [];
+          this.currentId = null;
+        }
+
+        _loopNoise(type, filterType, freq, q = 1, gainVal = 0.25) {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffers[type];
+          src.loop = true;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = filterType;
+          filter.frequency.value = freq;
+          filter.Q.value = q;
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+          gain.gain.linearRampToValueAtTime(gainVal, this.ctx.currentTime + 1.2);
+
+          src.connect(filter).connect(gain).connect(this.ambienceGain);
+          src.start();
+          this.activeNodes.push(src, filter, gain);
+          return { src, filter, gain };
+        }
+
+        playWeather(id) {
+          this.ensure();
+          this.stopAmbience();
+          this.currentId = id;
+
+          if (id === "rain") {
+            this._loopNoise("pink", "lowpass", 1600, 0.7, 0.34);
+            this._loopNoise("white", "bandpass", 4200, 1.4, 0.05);
+            // Random droplets
+            const timer = setInterval(() => {
+              if (!this.ctx || this.currentId !== "rain") return;
+              if (Math.random() > 0.55) return;
+              const t = this.ctx.currentTime;
+              const osc = this.ctx.createOscillator();
+              const g = this.ctx.createGain();
+              osc.type = "sine";
+              const f = 900 + Math.random() * 1400;
+              osc.frequency.setValueAtTime(f, t);
+              osc.frequency.exponentialRampToValueAtTime(f * 1.35, t + 0.04);
+              g.gain.setValueAtTime(0.025, t);
+              g.gain.exponentialRampToValueAtTime(0.0005, t + 0.08);
+              osc.connect(g).connect(this.ambienceGain);
+              osc.start(t);
+              osc.stop(t + 0.09);
+            }, 180);
+            this.activeTimers.push(timer);
+          }
+
+          else if (id === "storm") {
+            this._loopNoise("brown", "lowpass", 820, 0.8, 0.45);
+            this._loopNoise("pink", "bandpass", 2400, 0.9, 0.14);
+            const triggerThunder = () => {
+              if (!this.ctx || this.currentId !== "storm") return;
+              const t = this.ctx.currentTime;
+              const src = this.ctx.createBufferSource();
+              src.buffer = this.noiseBuffers.brown;
+              const lp = this.ctx.createBiquadFilter();
+              lp.type = "lowpass";
+              lp.frequency.setValueAtTime(260, t);
+              lp.frequency.exponentialRampToValueAtTime(55, t + 2.8);
+              const g = this.ctx.createGain();
+              g.gain.setValueAtTime(0.01, t);
+              g.gain.linearRampToValueAtTime(0.55, t + 0.18);
+              g.gain.exponentialRampToValueAtTime(0.001, t + 3.2);
+              src.connect(lp).connect(g).connect(this.ambienceGain);
+              src.start(t);
+              src.stop(t + 3.3);
+            };
+            setTimeout(triggerThunder, 600);
+            const timer = setInterval(() => {
+              if (Math.random() < 0.65) triggerThunder();
+            }, 5200);
+            this.activeTimers.push(timer);
+          }
+
+          else if (id === "snow") {
+            const wind = this._loopNoise("pink", "bandpass", 520, 2.2, 0.14);
+            const lfo = this.ctx.createOscillator();
+            const lfoG = this.ctx.createGain();
+            lfo.frequency.value = 0.12;
+            lfoG.gain.value = 180;
+            lfo.connect(lfoG).connect(wind.filter.frequency);
+            lfo.start();
+            this.activeNodes.push(lfo, lfoG);
+
+            // Crystalline winter chimes
+            const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5];
+            const timer = setInterval(() => {
+              if (!this.ctx || this.currentId !== "snow") return;
+              if (Math.random() > 0.55) return;
+              const t = this.ctx.currentTime;
+              const osc = this.ctx.createOscillator();
+              const g = this.ctx.createGain();
+              osc.type = "sine";
+              osc.frequency.value = notes[Math.floor(Math.random() * notes.length)];
+              g.gain.setValueAtTime(0.001, t);
+              g.gain.linearRampToValueAtTime(0.06, t + 0.03);
+              g.gain.exponentialRampToValueAtTime(0.0005, t + 2.4);
+              osc.connect(g).connect(this.ambienceGain);
+              osc.start(t);
+              osc.stop(t + 2.5);
+            }, 1350);
+            this.activeTimers.push(timer);
+          }
+
+          else if (id === "autumn") {
+            const breeze = this._loopNoise("pink", "bandpass", 780, 1.5, 0.18);
+            const lfo = this.ctx.createOscillator();
+            const lfoG = this.ctx.createGain();
+            lfo.frequency.value = 0.18;
+            lfoG.gain.value = 260;
+            lfo.connect(lfoG).connect(breeze.filter.frequency);
+            lfo.start();
+            this.activeNodes.push(lfo, lfoG);
+
+            // Warm pentatonic bamboo chime
+            const scale = [392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+            const timer = setInterval(() => {
+              if (!this.ctx || this.currentId !== "autumn") return;
+              if (Math.random() > 0.6) return;
+              const t = this.ctx.currentTime;
+              const osc = this.ctx.createOscillator();
+              const g = this.ctx.createGain();
+              osc.type = "triangle";
+              osc.frequency.value = scale[Math.floor(Math.random() * scale.length)];
+              g.gain.setValueAtTime(0.001, t);
+              g.gain.linearRampToValueAtTime(0.075, t + 0.015);
+              g.gain.exponentialRampToValueAtTime(0.0006, t + 1.4);
+              osc.connect(g).connect(this.ambienceGain);
+              osc.start(t);
+              osc.stop(t + 1.5);
+            }, 950);
+            this.activeTimers.push(timer);
+          }
+
+          else if (id === "fog") {
+            // Ocean surf swell
+            const surf = this._loopNoise("brown", "lowpass", 420, 0.9, 0.36);
+            const lfo = this.ctx.createOscillator();
+            const lfoG = this.ctx.createGain();
+            lfo.frequency.value = 0.11;
+            lfoG.gain.value = 240;
+            lfo.connect(lfoG).connect(surf.filter.frequency);
+            lfo.start();
+            this.activeNodes.push(lfo, lfoG);
+
+            // Distant foghorn
+            const playHorn = () => {
+              if (!this.ctx || this.currentId !== "fog") return;
+              const t = this.ctx.currentTime;
+              [110, 110.6].forEach(freq => {
+                const osc = this.ctx.createOscillator();
+                const lp = this.ctx.createBiquadFilter();
+                const g = this.ctx.createGain();
+                osc.type = "sawtooth";
+                osc.frequency.value = freq;
+                lp.type = "lowpass";
+                lp.frequency.value = 290;
+                g.gain.setValueAtTime(0.001, t);
+                g.gain.linearRampToValueAtTime(0.055, t + 0.7);
+                g.gain.setValueAtTime(0.055, t + 1.8);
+                g.gain.exponentialRampToValueAtTime(0.0008, t + 3.2);
+                osc.connect(lp).connect(g).connect(this.ambienceGain);
+                osc.start(t);
+                osc.stop(t + 3.4);
+              });
+            };
+            setTimeout(playHorn, 800);
+            const timer = setInterval(playHorn, 7500);
+            this.activeTimers.push(timer);
+          }
+
+          else if (id === "aurora") {
+            // Celestial Lydian drone pad
+            const chord = [196.0, 293.66, 369.99, 440.0, 493.88];
+            chord.forEach((freq, i) => {
+              const osc = this.ctx.createOscillator();
+              const lp = this.ctx.createBiquadFilter();
+              const g = this.ctx.createGain();
+              osc.type = i % 2 === 0 ? "sine" : "triangle";
+              osc.frequency.value = freq;
+              osc.detune.value = (i - 2) * 5;
+              lp.type = "lowpass";
+              lp.frequency.value = 900;
+              g.gain.setValueAtTime(0.001, this.ctx.currentTime);
+              g.gain.linearRampToValueAtTime(0.045, this.ctx.currentTime + 1.8);
+              osc.connect(lp).connect(g).connect(this.ambienceGain);
+              osc.start();
+              this.activeNodes.push(osc, lp, g);
+            });
+
+            // High celestial sparkles
+            const timer = setInterval(() => {
+              if (!this.ctx || this.currentId !== "aurora") return;
+              if (Math.random() > 0.65) return;
+              const t = this.ctx.currentTime;
+              const osc = this.ctx.createOscillator();
+              const g = this.ctx.createGain();
+              osc.type = "sine";
+              const sparkle = [1174.66, 1479.98, 1760.0, 1975.53];
+              osc.frequency.value = sparkle[Math.floor(Math.random() * sparkle.length)];
+              g.gain.setValueAtTime(0.001, t);
+              g.gain.linearRampToValueAtTime(0.032, t + 0.08);
+              g.gain.exponentialRampToValueAtTime(0.0004, t + 2.2);
+              osc.connect(g).connect(this.ambienceGain);
+              osc.start(t);
+              osc.stop(t + 2.3);
+            }, 900);
+            this.activeTimers.push(timer);
+          }
+        }
+      }
+
+      const audio = new SoundEngine();
+
+      // =========================================================
+      // 3. CANVAS ATMOSPHERIC RENDERER
+      // =========================================================
+      const canvas = document.getElementById("weather-canvas");
+      const ctx = canvas.getContext("2d");
+      let cw = 0, ch = 0;
+      let activeWeatherId = null;
+      let particles = [];
+      let lightningAlpha = 0;
+      let auroraPhase = 0;
+
+      function resizeCanvas() {
+        cw = canvas.width = window.innerWidth;
+        ch = canvas.height = window.innerHeight;
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      function initParticles(id) {
+        particles = [];
+        activeWeatherId = id;
+        if (!id) return;
+
+        if (id === "rain" || id === "storm") {
+          const count = id === "storm" ? 160 : 95;
+          for (let i = 0; i < count; i++) {
+            particles.push({
+              x: Math.random() * cw,
+              y: Math.random() * ch,
+              len: 12 + Math.random() * 18,
+              speed: (id === "storm" ? 14 : 9) + Math.random() * 6,
+              alpha: 0.18 + Math.random() * 0.35
+            });
+          }
+        } else if (id === "snow") {
+          for (let i = 0; i < 90; i++) {
+            particles.push({
+              x: Math.random() * cw,
+              y: Math.random() * ch,
+              r: 1.5 + Math.random() * 3,
+              vy: 0.6 + Math.random() * 1.1,
+              vx: (Math.random() - 0.5) * 0.5,
+              phase: Math.random() * Math.PI * 2,
+              alpha: 0.35 + Math.random() * 0.5
+            });
+          }
+        } else if (id === "autumn") {
+          const colors = ["#e8833a", "#d9a23b", "#c85a32", "#e5b85c"];
+          for (let i = 0; i < 36; i++) {
+            particles.push({
+              x: Math.random() * cw,
+              y: Math.random() * ch,
+              size: 5 + Math.random() * 6,
+              vy: 0.8 + Math.random() * 1.2,
+              vx: 0.8 + Math.random() * 1.4,
+              rot: Math.random() * Math.PI * 2,
+              vrot: (Math.random() - 0.5) * 0.04,
+              color: colors[i % colors.length]
+            });
+          }
+        } else if (id === "fog") {
+          for (let i = 0; i < 14; i++) {
+            particles.push({
+              x: Math.random() * cw,
+              y: Math.random() * ch,
+              r: 140 + Math.random() * 200,
+              vx: 0.2 + Math.random() * 0.35,
+              alpha: 0.04 + Math.random() * 0.05
+            });
+          }
+        } else if (id === "aurora") {
+          for (let i = 0; i < 70; i++) {
+            particles.push({
+              x: Math.random() * cw,
+              y: Math.random() * ch * 0.75,
+              r: 0.8 + Math.random() * 1.4,
+              phase: Math.random() * Math.PI * 2
+            });
+          }
+        }
+      }
+
+      function renderLoop() {
+        ctx.clearRect(0, 0, cw, ch);
+
+        if (activeWeatherId === "rain" || activeWeatherId === "storm") {
+          if (activeWeatherId === "storm") {
+            if (Math.random() < 0.005) lightningAlpha = 0.28;
+            if (lightningAlpha > 0.005) {
+              ctx.fillStyle = `rgba(210, 200, 255, ${lightningAlpha})`;
+              ctx.fillRect(0, 0, cw, ch);
+              lightningAlpha *= 0.88;
+            }
+          }
+          ctx.lineWidth = 1.2;
+          particles.forEach(p => {
+            ctx.strokeStyle = activeWeatherId === "storm"
+              ? `rgba(175, 195, 255, ${p.alpha})`
+              : `rgba(145, 195, 240, ${p.alpha})`;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - 2, p.y + p.len);
+            ctx.stroke();
+            p.y += p.speed;
+            p.x -= 1.2;
+            if (p.y > ch) { p.y = -20; p.x = Math.random() * (cw + 80); }
+          });
+        }
+
+        else if (activeWeatherId === "snow") {
+          particles.forEach(p => {
+            p.phase += 0.02;
+            p.x += p.vx + Math.sin(p.phase) * 0.45;
+            p.y += p.vy;
+            if (p.y > ch + 10) { p.y = -10; p.x = Math.random() * cw; }
+            if (p.x > cw + 10) p.x = -10;
+            if (p.x < -10) p.x = cw + 10;
+            ctx.fillStyle = `rgba(235, 246, 255, ${p.alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        else if (activeWeatherId === "autumn") {
+          particles.forEach(p => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.rot += p.vrot;
+            if (p.y > ch + 20) { p.y = -20; p.x = Math.random() * cw * 0.8; }
+            if (p.x > cw + 20) { p.x = -20; p.y = Math.random() * ch; }
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = 0.72;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.size, p.size * 0.52, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          });
+        }
+
+        else if (activeWeatherId === "fog") {
+          particles.forEach(p => {
+            p.x += p.vx;
+            if (p.x - p.r > cw) p.x = -p.r;
+            const grad = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, p.r);
+            grad.addColorStop(0, `rgba(185, 225, 220, ${p.alpha})`);
+            grad.addColorStop(1, "rgba(185, 225, 220, 0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        else if (activeWeatherId === "aurora") {
+          auroraPhase += 0.008;
+          // Twinkling stars
+          particles.forEach(p => {
+            p.phase += 0.03;
+            const a = 0.25 + 0.55 * Math.abs(Math.sin(p.phase));
+            ctx.fillStyle = `rgba(220, 245, 255, ${a})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          // Flowing aurora ribbons
+          for (let band = 0; band < 3; band++) {
+            const grad = ctx.createLinearGradient(0, 0, cw, ch * 0.45);
+            grad.addColorStop(0, band === 0 ? "rgba(64, 240, 185, 0.12)" : "rgba(125, 110, 255, 0.09)");
+            grad.addColorStop(0.5, "rgba(94, 255, 200, 0.16)");
+            grad.addColorStop(1, "rgba(140, 82, 255, 0.06)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            for (let x = 0; x <= cw; x += 36) {
+              const y = 110 + band * 55 + Math.sin(x * 0.004 + auroraPhase + band) * 48;
+              ctx.lineTo(x, y);
+            }
+            ctx.lineTo(cw, 0);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+      requestAnimationFrame(renderLoop);
+
+      // =========================================================
+      // 4. SVG BOTTLE SPECIMEN GENERATOR
+      // =========================================================
+      function createBottleSVG(w, small = false) {
+        const scale = small ? "width:32px;height:40px;" : "width:54px;height:72px;";
+        let inner = "";
+        if (w.id === "rain") {
+          inner = `
+            <line x1="20" y1="30" x2="18" y2="39" stroke="#a6dcff" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="28" y1="26" x2="26" y2="35" stroke="#a6dcff" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="34" y1="34" x2="32" y2="44" stroke="#a6dcff" stroke-width="1.6" stroke-linecap="round"/>
+          `;
+        } else if (w.id === "storm") {
+          inner = `
+            <ellipse cx="27" cy="28" rx="10" ry="6" fill="#9ea6d4" opacity="0.75"/>
+            <polyline points="28,31 23,39 28,39 24,49" fill="none" stroke="#ffe57f" stroke-width="2" class="anim-zap"/>
+          `;
+        } else if (w.id === "snow") {
+          inner = `
+            <circle cx="21" cy="30" r="2" fill="#fff" class="anim-float"/>
+            <circle cx="32" cy="36" r="2.4" fill="#fff"/>
+            <circle cx="25" cy="44" r="1.8" fill="#fff" class="anim-float"/>
+          `;
+        } else if (w.id === "autumn") {
+          inner = `
+            <circle cx="27" cy="32" r="7" fill="#ffd479" opacity="0.85"/>
+            <ellipse cx="22" cy="43" rx="4" ry="2" fill="#d9602b" transform="rotate(-25 22 43)"/>
+            <ellipse cx="33" cy="46" rx="3.5" ry="1.8" fill="#e69d35" transform="rotate(20 33 46)"/>
+          `;
+        } else if (w.id === "fog") {
+          inner = `
+            <rect x="16" y="33" width="22" height="5" rx="2.5" fill="#d8f3ef" opacity="0.65" class="anim-float"/>
+            <rect x="18" y="42" width="18" height="4" rx="2" fill="#d8f3ef" opacity="0.45"/>
+          `;
+        } else if (w.id === "aurora") {
+          inner = `
+            <path d="M16 42 Q27 24 38 38" fill="none" stroke="#5effc8" stroke-width="4" opacity="0.75" stroke-linecap="round" class="anim-float"/>
+            <circle cx="22" cy="28" r="1.2" fill="#fff"/>
+            <circle cx="33" cy="26" r="1.2" fill="#fff"/>
+          `;
+        }
+
+        return `
+          <svg viewBox="0 0 54 72" style="${scale} filter: drop-shadow(0 4px 6px rgba(0,0,0,0.45));">
+            <rect x="21" y="4" width="12" height="7" rx="2" fill="${w.capColor}"/>
+            <rect x="22" y="11" width="10" height="7" fill="rgba(255,255,255,0.28)"/>
+            <path d="M22 18 L14 25 L14 60 Q14 66 20 66 L34 66 Q40 66 40 60 L40 25 L32 18 Z"
+                  fill="${w.bottleColor}" fill-opacity="0.72" stroke="rgba(255,255,255,0.45)" stroke-width="1.4"/>
+            <path d="M17 27 L17 58" stroke="rgba(255,255,255,0.28)" stroke-width="2" stroke-linecap="round"/>
+            ${inner}
+          </svg>
+        `;
+      }
+
+      // =========================================================
+      // 5. STATE & UI CONTROLLER
+      // =========================================================
+      const state = {
+        wallet: 1000,
+        credit: 0,
+        selectedId: null,
+        chuteItem: null,
+        isVending: false,
+        lampOn: true,
+        collection: {}
+      };
+
+      const $ = id => document.getElementById(id);
+      const shelfGrid = $("shelf-grid");
+      const vfdCredit = $("vfd-credit");
+      const vfdMsg = $("vfd-msg");
+      const walletBalance = $("wallet-balance");
+      const pickupChute = $("pickup-chute");
+      const chuteItemEl = $("chute-item");
+      const atmoContainer = $("atmo-container");
+      const collectionGrid = $("collection-grid");
+      const colProgress = $("col-progress");
+      const refillBtn = $("refill-btn");
+      const clearWeatherBtn = $("clear-weather-btn");
+      const changeLast = $("change-last");
+      const machineEl = $("machine");
+      const backdropEl = $("ambient-backdrop");
+
+      function setVfdMsg(text, warn = false) {
+        vfdMsg.textContent = text;
+        vfdMsg.classList.toggle("warn", warn);
+      }
+
+      function renderShelf() {
+        shelfGrid.innerHTML = "";
+        WEATHERS.forEach(w => {
+          const slot = document.createElement("div");
+          slot.className = "slot";
+          if (state.credit >= w.price) slot.classList.add("affordable");
+          if (state.selectedId === w.id) slot.classList.add("selected");
+          slot.dataset.id = w.id;
+
+          slot.innerHTML = `
+            <div class="bottle-stage">${createBottleSVG(w)}</div>
+            <div class="shelf-ledge"></div>
+            <div class="slot-label">
+              <span class="slot-code">${w.code}</span>
+              <span class="slot-price">¥${w.price}</span>
+            </div>
+            <button class="vend-btn" type="button">
+              <span class="vend-led"></span>
+              <span>BUY</span>
+            </button>
+          `;
+
+          slot.addEventListener("click", () => handleSelectOrBuy(w, slot));
+          shelfGrid.appendChild(slot);
+        });
+      }
+
+      function renderCollection() {
+        collectionGrid.innerHTML = "";
+        let unlockedCount = 0;
+        WEATHERS.forEach(w => {
+          const count = state.collection[w.id] || 0;
+          if (count > 0) unlockedCount++;
+          const cell = document.createElement("div");
+          cell.className = "col-item";
+          if (count > 0) {
+            cell.classList.add("unlocked");
+            if (activeWeatherId === w.id) cell.classList.add("active-now");
+            cell.title = `${w.name} (clic para soltar)`;
+            cell.innerHTML = `
+              ${createBottleSVG(w, true)}
+              <span class="col-count">×${count}</span>
+            `;
+            cell.addEventListener("click", () => {
+              audio.playCapOpen();
+              releaseWeather(w);
+            });
+          } else {
+            cell.title = "Sin conseguir";
+            cell.innerHTML = `<span style="font-family:var(--font-mono);font-size:10px;color:#4f5f73;">${w.code}</span>`;
+          }
+          collectionGrid.appendChild(cell);
+        });
+        colProgress.textContent = `${unlockedCount} / ${WEATHERS.length}`;
+      }
+
+      function updateUI() {
+        vfdCredit.textContent = `¥${state.credit}`;
+        walletBalance.textContent = `¥${state.wallet.toLocaleString()}`;
+
+        document.querySelectorAll(".coin-btn").forEach(btn => {
+          const val = Number(btn.dataset.coin);
+          btn.disabled = state.wallet < val;
+        });
+
+        refillBtn.style.display = state.wallet < 150 && state.credit < 150 ? "inline-block" : "none";
+        renderShelf();
+        renderCollection();
+      }
+
+      function insertCoin(amount) {
+        if (state.wallet < amount) {
+          audio.playError();
+          setVfdMsg("NO COINS · No te quedan monedas", true);
+          return;
+        }
+        state.wallet -= amount;
+        state.credit += amount;
+        audio.playCoin(amount);
+        setVfdMsg(`INSERTED ¥${amount} · Elige un clima`);
+        updateUI();
+      }
+
+      function handleSelectOrBuy(w, slotEl) {
+        if (state.isVending) return;
+        state.selectedId = w.id;
+
+        if (state.chuteItem) {
+          audio.playError();
+          setVfdMsg("CHUTE FULL · Saca antes la botella de abajo", true);
+          renderShelf();
+          return;
+        }
+
+        if (state.credit < w.price) {
+          audio.playButton();
+          const need = w.price - state.credit;
+          setVfdMsg(`${w.name} · faltan ¥${need}`, true);
+          renderShelf();
+          return;
+        }
+
+        // Start vending!
+        state.isVending = true;
+        state.credit -= w.price;
+        audio.playButton();
+        audio.playVendSequence();
+        setVfdMsg(`DISPENSING ${w.code} · Ya baja...`);
+        slotEl.classList.add("dropping");
+        updateUI();
+
+        setTimeout(() => {
+          state.isVending = false;
+          state.chuteItem = w;
+          pickupChute.classList.add("has-item");
+          chuteItemEl.style.display = "flex";
+          chuteItemEl.innerHTML = `
+            ${createBottleSVG(w, true)}
+            <div class="chute-cta">
+              <strong>${w.name}</strong><br/>
+              Haz clic para abrir el tapón →
+            </div>
+          `;
+          setVfdMsg("PICK UP · Haz clic en la recogida para abrir la botella");
+          updateUI();
+        }, 520);
+      }
+
+      function releaseWeather(w) {
+        initParticles(w.id);
+        audio.playWeather(w.id);
+        backdropEl.style.setProperty("--bg-glow", w.glow);
+        clearWeatherBtn.style.display = "inline-block";
+
+        atmoContainer.innerHTML = `
+          <div class="atmo-active">
+            <div class="atmo-header">
+              <div class="atmo-icon-box">${createBottleSVG(w, true)}</div>
+              <div>
+                <div class="atmo-name">${w.name}</div>
+                <div class="atmo-en" style="color:${w.accent}">${w.en}</div>
+              </div>
+            </div>
+            <p class="atmo-poem">${w.poem}</p>
+            <div class="atmo-stats">
+              <div class="stat-box"><span class="stat-k">TEMP</span><span class="stat-v">${w.temp}</span></div>
+              <div class="stat-box"><span class="stat-k">PRESSURE</span><span class="stat-v">${w.pressure}</span></div>
+              <div class="stat-box"><span class="stat-k">HUMIDITY</span><span class="stat-v">${w.humidity}</span></div>
+            </div>
+          </div>
+        `;
+        renderCollection();
+      }
+
+      // Pickup Chute Click
+      pickupChute.addEventListener("click", () => {
+        if (!state.chuteItem) return;
+        const w = state.chuteItem;
+        state.chuteItem = null;
+        pickupChute.classList.remove("has-item");
+        chuteItemEl.style.display = "none";
+
+        state.collection[w.id] = (state.collection[w.id] || 0) + 1;
+        audio.playCapOpen();
+        releaseWeather(w);
+        setVfdMsg(`ENJOY ${w.en}`);
+        updateUI();
+      });
+
+      // Coin Buttons
+      document.querySelectorAll(".coin-btn").forEach(btn => {
+        btn.addEventListener("click", () => insertCoin(Number(btn.dataset.coin)));
+      });
+
+      $("quick-coin-btn").addEventListener("click", () => insertCoin(100));
+
+      $("return-btn").addEventListener("click", () => {
+        if (state.credit <= 0) {
+          audio.playButton();
+          setVfdMsg("NO CREDIT TO RETURN");
+          return;
+        }
+        const ret = state.credit;
+        state.wallet += ret;
+        state.credit = 0;
+        changeLast.textContent = `¥${ret}`;
+        audio.playReturnCoins();
+        setVfdMsg(`RETURNED ¥${ret} · Aquí tienes el cambio`);
+        updateUI();
+      });
+
+      $("bump-btn").addEventListener("click", () => {
+        audio.playBump();
+        machineEl.classList.remove("shaking");
+        void machineEl.offsetWidth;
+        machineEl.classList.add("shaking");
+        if (Math.random() < 0.18 && state.wallet < 2000) {
+          state.wallet += 10;
+          setVfdMsg("CLINK! ¡Ha caído una moneda de ¥10!");
+          updateUI();
+        } else {
+          setVfdMsg("THUD · Las botellas se han movido un poco");
+        }
+      });
+
+      $("lamp-btn").addEventListener("click", () => {
+        audio.playButton();
+        state.lampOn = !state.lampOn;
+        machineEl.classList.toggle("lamp-off", !state.lampOn);
+      });
+
+      refillBtn.addEventListener("click", () => {
+        audio.playCoin(500);
+        state.wallet += 500;
+        setVfdMsg("FOUND ¥500 · ¡Qué suerte, una moneda de 500!");
+        updateUI();
+      });
+
+      clearWeatherBtn.addEventListener("click", () => {
+        audio.playButton();
+        audio.stopAmbience();
+        initParticles(null);
+        backdropEl.style.setProperty("--bg-glow", "rgba(74, 124, 168, 0.18)");
+        clearWeatherBtn.style.display = "none";
+        atmoContainer.innerHTML = `
+          <div class="atmo-empty">
+            El clima ha vuelto a su botella.<br />
+            Puedes abrirlo otra vez desde la vitrina o comprar otro.
+          </div>
+        `;
+        renderCollection();
+      });
+
+      // Audio controls
+      const muteBtn = $("mute-btn");
+      const volSlider = $("volume-slider");
+
+      muteBtn.addEventListener("click", () => {
+        audio.ensure();
+        const nextMuted = !audio.muted;
+        audio.setMuted(nextMuted);
+        muteBtn.classList.toggle("muted", nextMuted);
+        muteBtn.textContent = nextMuted ? "🔇 Silencio" : "🔊 Sonido: sí";
+      });
+
+      volSlider.addEventListener("input", e => {
+        audio.ensure();
+        audio.setVolume(Number(e.target.value) / 100);
+      });
+
+      // Keyboard shortcuts
+      window.addEventListener("keydown", e => {
+        if (e.target.tagName === "INPUT") return;
+        const key = e.key.toLowerCase();
+        if (key >= "1" && key <= "6") {
+          const idx = Number(key) - 1;
+          const slotEl = shelfGrid.children[idx];
+          if (WEATHERS[idx] && slotEl) handleSelectOrBuy(WEATHERS[idx], slotEl);
+        } else if (key === "c") {
+          insertCoin(100);
+        } else if (key === "r") {
+          $("return-btn").click();
+        } else if (key === "m") {
+          muteBtn.click();
+        }
+      });
+
+      // Initial render
+      updateUI();
+    })();
+  </script>
+</body>
+</html>

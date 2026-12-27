@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Five machines that sell weather · One-shot blind test</title>
-<meta name="description" content="AI models built five weather vending machines from the same short prompt. Play them, score them, and find out which model made each one.">
+<title>Machines that sell weather · One-shot blind test</title>
+<meta name="description" content="AI models built these weather vending machines from the same short prompt. Play them, score them, and find out which model made each one.">
 <meta name="author" content="theclancyjack">
-<meta name="theme-color" content="#ff7b45">
+<meta name="theme-color" content="#f0381c">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Five machines that sell weather">
+<meta property="og:title" content="Machines that sell weather">
 <meta property="og:description" content="AI models built these from the same short prompt. Play them, score them, and find out which model made each one.">
 <meta property="og:image" content="https://theclancyjack.github.io/one-shot-test/og.jpg">
 <meta property="og:url" content="https://theclancyjack.github.io/one-shot-test/">
@@ -17,29 +17,29 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link id="font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
+<link id="font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&family=Playfair+Display:wght@800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header id="yard">
+<header id="lot">
   <div id="bar">
     <a id="by" rel="author"></a>
     <label><span class="sr" data-t="lang"></span><select id="lang"></select></label>
   </div>
-  <div id="say">
-    <h1 data-t="h1"></h1>
-    <div id="ask">
-      <p id="lead" data-t="lead"></p>
-      <blockquote id="prompt" data-t="prompt"></blockquote>
-      <p><button id="copy" class="plain" type="button" data-t="copy"></button> <small id="orig" data-t="orig"></small></p>
-    </div>
-  </div>
+  <h1 id="h1"></h1>
+  <p id="lead" data-t="lead"></p>
   <div id="row" role="group"></div>
+  <img id="dog" src="img/dog-sit.webp" alt="" width="231" height="300">
 </header>
+
+<section id="ask">
+  <blockquote id="prompt" data-t="prompt"></blockquote>
+  <div><button id="copy" type="button" data-t="copy"></button><small id="orig" data-t="orig"></small></div>
+</section>
 
 <main id="stage" hidden>
   <div id="play">
-    <div id="head"><h2 id="which" tabindex="-1"></h2><a id="full" target="_blank" rel="noopener" data-t="full"></a></div>
+    <div id="head"><h2 id="which" tabindex="-1"></h2><span><a id="zh" target="_blank" rel="noopener" data-t="zh"></a> <a id="full" target="_blank" rel="noopener" data-t="full"></a></span></div>
     <iframe id="fr" allow="autoplay"></iframe>
   </div>
   <section id="sheet"></section>
@@ -79,7 +79,7 @@
 </footer>
 <script src="config.js"></script>
 <script src="i18n.js"></script>
-<script src="tarp.js"></script>
+<script src="cast.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
