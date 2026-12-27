@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five machines that sell weather · One-shot blind test</title>
+<meta name="description" content="Five AI-built weather vending machines, one three-line prompt, one attempt each. Play them blind, score them, then see who built which.">
+<meta name="author" content="Clancy Jack">
+<meta name="theme-color" content="#ff7b45">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Five machines that sell weather">
+<meta property="og:description" content="One prompt, one attempt each. Play them blind, score them, then see who built which.">
+<meta property="og:image" content="https://theclancyjack.github.io/one-shot-test/og.jpg">
+<meta property="og:url" content="https://theclancyjack.github.io/one-shot-test/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://theclancyjack.github.io/one-shot-test/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="yard">
+  <div id="bar">
+    <a id="by" rel="author"></a>
+    <label><span class="sr" data-t="lang"></span><select id="lang"></select></label>
+  </div>
+  <div id="say">
+    <h1 data-t="h1"></h1>
+    <div id="ask">
+      <p id="lead" data-t="lead"></p>
+      <blockquote id="prompt" data-t="prompt"></blockquote>
+      <p><button id="copy" class="plain" type="button" data-t="copy"></button> <small id="orig" data-t="orig"></small></p>
+    </div>
+  </div>
+  <div id="row" role="group"></div>
+</header>
+
+<main id="stage" hidden>
+  <div id="play">
+    <div id="head"><h2 id="which" tabindex="-1"></h2><a id="full" target="_blank" rel="noopener" data-t="full"></a></div>
+    <iframe id="fr" allow="autoplay"></iframe>
+  </div>
+  <section id="sheet"></section>
+</main>
+
+<section id="after">
+  <div class="acts">
+    <button id="show" type="button"></button>
+    <button id="out" class="plain" type="button" data-t="copyScores"></button>
+    <button id="wipe" class="plain" type="button" data-t="wipe"></button>
+  </div>
+  <div id="who" hidden></div>
+</section>
+
+<section id="rules">
+  <h2 data-t="rulesH"></h2>
+  <ol id="rl"></ol>
+</section>
+
+<footer>
+  <section id="mail" hidden>
+    <h2 data-t="mailH"></h2>
+    <p data-t="mailP"></p>
+    <form id="mf" method="post" target="_blank">
+      <label class="sr" for="em" data-t="mailL"></label>
+      <input id="em" name="email_address" type="email" required autocomplete="email" placeholder="you@example.com">
+      <button type="submit" data-t="mailB"></button>
+    </form>
+    <p id="ms" role="status"></p>
+  </section>
+  <section id="tip">
+    <h2 data-t="tipH"></h2>
+    <p data-t="tipP"></p>
+    <a id="coffee" class="btn" target="_blank" rel="noopener" data-t="tipB"></a>
+  </section>
+  <p id="sign"><a id="home" rel="author"></a><a id="repo">GitHub</a></p>
+</footer>
+<script src="config.js"></script>
+<script src="i18n.js"></script>
+<script src="tarp.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
